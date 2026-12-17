@@ -1,0 +1,16 @@
+{
+  "name": "Phương An",
+  "headline": "Product designer",
+  "summary": "Mình thiết kế công cụ học tập và đang tìm đồng đội để thử sức ở các cuộc thi sản phẩm.",
+  "skills": ["Figma", "User research", "Prototyping"],
+  "interests": ["EdTech", "Product design"],
+  "experience": [
+    {
+      "title": "Sổ tay học nhóm",
+      "detail": "Phỏng vấn sinh viên, thiết kế và thử nghiệm prototype chia lịch ôn thi.",
+      "start": { "year": 2025, "month": 9, "day": null },
+      "end": { "year": 2026, "month": 1, "day": 18 },
+      "ongoing": false
+    }
+  ]
+}

@@ -312,3 +312,22 @@
 .round-layout article {
   scroll-margin-top: 110px;
 }
+.pool-event-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pool-people-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 650;
+}
+.pool-people-link:hover { border-color: var(--faint); }

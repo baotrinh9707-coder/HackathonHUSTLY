@@ -2,36 +2,64 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {extname,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import { parseEnv } from 'node:util';
 import * as lucide from 'lucide';
 import {normalizeDraft,questions,reviewSample,validateReview} from './public/checklist.js';
+import { uploadLimit, acceptedFiles } from './public/cv.js';
+import { poolPath as pool } from './public/data.js';
+import { extractCv } from './lib/cv-reader.js';
+import { createPeopleStore, ownerKey, PeopleError } from './lib/people-store.js';
+
+async function readLocalEnv() {
+  try { return parseEnv(await readFile(new URL('./.env', import.meta.url), 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
+}
 
 const root=fileURLToPath(new URL('./public/',import.meta.url));
 const assetsRoot=resolve(root);
-const pool='/competition/1bc0393a-5b01-4608-9a4d-13d2ec9d479e/pool';
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
+const sitePages = new Set(['/', '/welcome', '/community', '/projects', '/create-project', '/your-activities', '/your-competition', '/auth/login']);
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
 const names=['alarm-clock','at-sign','bell','book-open','check','chevron-left','chevron-right','circle-help','external-link','facebook','folder-kanban','heart','info','instagram','layout-grid','list-filter','message-circle','message-square','messages-square','moon','pencil','search','settings','sparkles','sun','trophy','triangle-alert','x'];
+names.push('users','arrow-up-right','arrow-left','file-text','file-up','layers','mail','plus','trash-2','rotate-ccw','download','compass','link-2','refresh-cw');
 const icons=Object.fromEntries(names.map(name=>[name,lucide[name.split('-').map(p=>p[0].toUpperCase()+p.slice(1)).join('')]]));
-const model=process.env.OPENAI_MODEL;
-const apiKey=process.env.OPENAI_API_KEY;
+const startupEnv = await readLocalEnv();
+const model=process.env.OPENAI_MODEL ?? startupEnv.OPENAI_MODEL;
+const apiKey=process.env.OPENAI_API_KEY ?? startupEnv.OPENAI_API_KEY;
 let reviewInFlight=false;
 const usingAI=Boolean(apiKey&&model);
 const host=process.env.HOST || '127.0.0.1';
 const port=Number(process.env.PORT || 4173);
 const maxSize=32000;
+const peopleStore = createPeopleStore(process.env.HUSTLY_PEOPLE_FILE || fileURLToPath(new URL('./.local-data/people.json', import.meta.url)));
+let activeCvReads = 0;
 
 function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
   res.end(JSON.stringify(data));
 }
-async function readJSON(req) {
+async function readBody(req, limit = maxSize) {
+  if (Number(req.headers['content-length']) > limit) throw new PeopleError(413, 'Dữ liệu gửi lên quá lớn.');
   const body=[];
   let size=0;
-  for await (const chunk of req) {
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size+=chunk.length;
-    if (size>maxSize) throw new Error('Request too large');
+    if (size > limit) {
+      req.resume();
+      throw new PeopleError(413, 'Dữ liệu gửi lên quá lớn.');
+    }
     body.push(chunk);
   }
-  return JSON.parse(Buffer.concat(body).toString('utf8'));
+  return Buffer.concat(body);
+}
+async function readJSON(req, limit) {
+  const body = await readBody(req, limit);
+  try { return JSON.parse(body.toString('utf8')); }
+  catch { throw new PeopleError(400, 'JSON không hợp lệ.'); }
+}
+function allowedOrigin(req) {
+  if (!req.headers.origin) return true;
+  try { return new URL(req.headers.origin).host === req.headers.host; }
+  catch { return false; }
 }
 const resultSchema={
   type:'object',additionalProperties:false,required:['items'],
@@ -59,11 +87,7 @@ async function aiReview(memo) {
 }
 async function handleReview(req,res) {
   if (!req.headers['content-type']?.startsWith('application/json')) return json(res,415,{error:'Expected application/json'});
-  if (req.headers.origin) {
-    let originHost;
-    try { originHost=new URL(req.headers.origin).host; } catch { return json(res,403,{error:'Invalid origin'}); }
-    if (originHost!==req.headers.host) return json(res,403,{error:'Origin rejected'});
-  }
+  if (!allowedOrigin(req)) return json(res,403,{error:'Origin rejected'});
   if (Number(req.headers['content-length'])>maxSize) return json(res,413,{error:'Draft too large'});
   let draft;
   try { draft=normalizeDraft(await readJSON(req)); }
@@ -80,10 +104,43 @@ async function handleReview(req,res) {
   }
 }
 
+async function handlePeople(req, res, path) {
+  try {
+    if (!allowedOrigin(req)) throw new PeopleError(403, 'Nguồn yêu cầu không hợp lệ.');
+    const owner = ownerKey(req, res);
+    const envFile = await readLocalEnv();
+    const gemini = { key: process.env.GEMINI_API_KEY ?? envFile.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || envFile.GEMINI_MODEL || 'gemini-3.5-flash-lite' };
+    if (path === '/api/people' && req.method === 'GET') {
+      return json(res, 200, { ...peopleStore.view(owner), geminiEnabled: Boolean(gemini.key) });
+    }
+    if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed' });
+    const type = req.headers['content-type']?.split(';')[0].trim().toLowerCase();
+    if (path === '/api/people/parse') {
+      if (!acceptedFiles.includes(type)) throw new PeopleError(415, 'Chọn CV dạng PDF, DOCX, PNG hoặc JPEG.');
+      if (activeCvReads >= 2) throw new PeopleError(429, 'Đang đọc CV khác. Hãy thử lại sau.');
+      activeCvReads++;
+      try {
+        const bytes = await readBody(req, uploadLimit);
+        return json(res, 200, { cv: await extractCv(bytes, type, gemini) });
+      } finally { activeCvReads--; }
+    }
+    if (type !== 'application/json') throw new PeopleError(415, 'Yêu cầu cần có dạng JSON.');
+    const body = await readJSON(req, 128 * 1024);
+    if (path === '/api/people/profile') peopleStore.saveProfile(owner, body);
+    else if (path === '/api/people/choice') peopleStore.choose(owner, body?.id, body?.choice);
+    else return json(res, 404, { error: 'Not found' });
+    return json(res, 200, { ...peopleStore.view(owner), geminiEnabled: Boolean(gemini.key) });
+  } catch (error) {
+    return json(res, error instanceof PeopleError ? error.status : 500,
+      { error: error instanceof PeopleError ? error.message : 'Chưa lưu hoặc tải được dữ liệu. Hãy thử lại.' });
+  }
+}
+
 const server=createServer(async(req,res)=>{
   let path;
   try { path=decodeURIComponent(new URL(req.url,'http://localhost').pathname); }
   catch { return json(res,400,{error:'Invalid URL'}); }
+  if (path === '/api/people' || path.startsWith('/api/people/')) return handlePeople(req, res, path);
   if (path==='/api/check-mode'&&req.method==='GET') return json(res,200,{mode:usingAI?'ai':'demo'});
   if (path==='/api/review'&&req.method==='POST') return handleReview(req,res);
   if (!['GET','HEAD'].includes(req.method)) return json(res,405,{error:'Method not allowed'});
@@ -91,7 +148,10 @@ const server=createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':types['.js']});
     return res.end('export const icons = '+JSON.stringify(icons)+';\n');
   }
-  if (['/','/demo',pool,pool+'/'].includes(path)) path='/index.html';
+  const route = path.replace(/\/$/, '') || '/';
+  if (['/demo',pool].includes(route)) path='/index.html';
+  if (sitePages.has(route) || /^\/(?:c|projects?)\/[^/]+$/.test(route)) path='/site.html';
+  if (path === '/people' || path === '/people/') path='/people.html';
   const file=resolve(assetsRoot,'.'+path);
   if (!file.startsWith(assetsRoot+sep) || !types[extname(file)]) return json(res,404,{error:'Not found'});
   try {

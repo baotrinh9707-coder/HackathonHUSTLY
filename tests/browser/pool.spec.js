@@ -1,6 +1,22 @@
 import {test,expect} from '@playwright/test';
 import {poolPath} from '../../public/data.js';
 
+test('Pool exits navigate within the local site and preserve the intended return location', async ({page, baseURL}) => {
+  await page.goto(poolPath + '?tab=discussion&member=1');
+  await page.getByRole('button', {name:'Back',exact:true}).click();
+  await expect(page).toHaveURL(new URL('/?member=1', baseURL).href);
+
+  const guestDiscussion = poolPath + '?tab=discussion&prototype=1';
+  await page.goto(guestDiscussion);
+  await page.getByRole('button', {name:'Sign in',exact:true}).click();
+  const login = new URL('/auth/login', baseURL);
+  login.searchParams.set('next', guestDiscussion);
+  await expect(page).toHaveURL(login.href);
+  await page.goBack();
+  await page.getByRole('button', {name:'Back',exact:true}).click();
+  await expect(page).toHaveURL(new URL('/', baseURL).href);
+});
+
 test('announcements, modal, gallery, bell and event info',async({page})=>{
   await page.goto(poolPath+'?tab=announcements');
   const panel=page.getByRole('tabpanel',{name:'Announcements'});
@@ -14,7 +30,7 @@ test('announcements, modal, gallery, bell and event info',async({page})=>{
   await expect(story).toBeVisible();
   await story.getByRole('button',{name:'Close'}).click();
   await page.getByRole('button',{name:'HACK@HUSTLY',exact:true}).click();
-  await expect(page.getByRole('dialog').getByRole('link',{name:'Go to event page'})).toHaveAttribute('href','https://www.hustlyspace.com/c/6Egf9ne6yu');
+  await expect(page.getByRole('dialog').getByRole('link',{name:'Go to event page'})).toHaveAttribute('href','/c/6Egf9ne6yu');
   await page.keyboard.press('Escape');
   await page.getByRole('tab',{name:'Discussion'}).click();
   await page.getByRole('button',{name:'Announcements, 0 unread'}).click();

@@ -1,7 +1,13 @@
 export const origin = 'https://www.hustlyspace.com';
 export const poolPath = '/competition/1bc0393a-5b01-4608-9a4d-13d2ec9d479e/pool';
 export const briefUrl = 'https://drive.google.com/file/d/135t2lWH7wPybwoQftn5X1wxTCDIu8hdI/view';
-export const eventUrl = origin + '/c/6Egf9ne6yu';
+export const eventUrl = '/c/6Egf9ne6yu';
+
+export function sitePath(path, { member = false, ...query } = {}) {
+  const search = new URLSearchParams(query);
+  if (member) search.set('member', '1');
+  return search.size ? path + '?' + search.toString() : path;
+}
 
 export const tabs = [
   ['teams', 'Teams', 'Teams', 'pool-teams'],

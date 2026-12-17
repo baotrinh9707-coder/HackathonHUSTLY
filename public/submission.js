@@ -1,8 +1,11 @@
 import {draw,escape,read,save} from './ui.js';
-import {announcements,briefUrl,poolPath} from './data.js';
+import {announcements,briefUrl,poolPath,sitePath} from './data.js';
 import {blankDraft,exampleDraft,normalizeDraft,checkFiles,reviewSample,questions} from './checklist.js';
 
 const key='submission-check-draft';
+const member = new URLSearchParams(location.search).get('member') === '1';
+const roundsHref = escape(sitePath(poolPath, {tab:'rounds', prototype:'1', member}));
+const announcementsHref = escape(sitePath(poolPath, {tab:'announcements', member}));
 const state={draft:normalizeDraft(read(key,blankDraft)), step:0, result:null, mode:'demo', busy:false, error:''};
 const steps=['Hồ sơ','Rà soát','Xác nhận'];
 const labels={found:'Có dấu hiệu đáp ứng',missing:'Cần bổ sung',unclear:'Cần xem lại'};
@@ -50,15 +53,15 @@ function findings() {
 function confirmation() {
   return '<section class="surface check-panel check-done"><div class="done-icon">'+draw('check')+'</div><h2>Đã xác nhận hồ sơ demo</h2>'+
     '<p>Hồ sơ của đội '+escape(state.draft.team)+' đã qua bước rà soát trong prototype. Hãy dùng biểu mẫu chính thức trên Hustlyspace để nộp bài.</p>'+
-    '<div class="check-actions"><button class="pill" data-check="edit">Quay lại hồ sơ</button><a class="wide-button check-primary" href="'+poolPath+'?tab=rounds&amp;prototype=1">Về Build Phase</a></div></section>';
+    '<div class="check-actions"><button class="pill" data-check="edit">Quay lại hồ sơ</button><a class="wide-button check-primary" href="'+roundsHref+'">Về Build Phase</a></div></section>';
 }
 export function renderCheck() {
-  return '<main class="check-page" lang="vi"><a class="check-back" href="'+poolPath+'?tab=rounds&amp;prototype=1">'+draw('chevron-left')+' Về Rounds &amp; submit</a>'+
+  return '<main class="check-page" lang="vi"><a class="check-back" href="'+roundsHref+'">'+draw('chevron-left')+' Về Rounds &amp; submit</a>'+
     '<header class="check-heading"><p class="kicker">HACK@HUSTLY · BUILD PHASE</p><h1>Rà hồ sơ trước khi nộp</h1><p>Đối chiếu hồ sơ và Founder memo với các yêu cầu của BTC.</p></header>'+
     '<div class="deadline-note">'+draw('triangle-alert')+'<div><strong>Hai nguồn đang hiển thị hai mốc nộp khác nhau</strong><p>Rounds hiển thị 21:00 ngày 19/12. Booklet trang 6 ghi 23:59 cùng ngày. Để lên kế hoạch, dùng mốc 21:00 và hỏi BTC nếu cần xác nhận.</p><a href="'+briefUrl+'" target="_blank" rel="noopener noreferrer">Mở booklet '+draw('external-link')+'</a></div></div>'+
     '<ol class="check-steps" aria-label="Các bước rà hồ sơ">'+steps.map((label,i)=>'<li '+(i===state.step?'aria-current="step"':'')+'><span>'+(i<state.step?draw('check'):i+1)+'</span>'+label+'</li>').join('')+'</ol>'+
     (state.step===0?form():state.step===1?findings():confirmation())+
-    '<details class="surface source-details"><summary>Nguồn dùng trong prototype</summary><p>Checklist và câu hỏi memo lấy từ booklet trang 5–7. Rounds cung cấp lịch Build Phase. Bài hướng dẫn Discord của BTC nằm trong Announcements.</p><ul><li><a href="'+briefUrl+'" target="_blank" rel="noopener noreferrer">Booklet · HACK@HUSTLY</a></li><li><a href="'+poolPath+'?tab=rounds">Build Phase · Rounds</a></li><li><a href="'+poolPath+'?tab=announcements">'+escape(announcements[0].title)+'</a></li></ul></details></main>';
+    '<details class="surface source-details"><summary>Nguồn dùng trong prototype</summary><p>Checklist và câu hỏi memo lấy từ booklet trang 5–7. Rounds cung cấp lịch Build Phase. Bài hướng dẫn Discord của BTC nằm trong Announcements.</p><ul><li><a href="'+briefUrl+'" target="_blank" rel="noopener noreferrer">Booklet · HACK@HUSTLY</a></li><li><a href="'+roundsHref+'">Build Phase · Rounds</a></li><li><a href="'+announcementsHref+'">'+escape(announcements[0].title)+'</a></li></ul></details></main>';
 }
 export function setupCheck(app) {
   const render=()=>{app.innerHTML=renderCheck();};

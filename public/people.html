@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102d2a">
+  <title>Tìm đồng đội · HACK@HUSTLY</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/people.css">
+</head>
+<body class="people-app">
+  <header class="people-mast">
+    <div class="people-shell">
+      <a id="pool-back" class="back-link" href="/"><span data-icon="arrow-left"></span> Pool · HACK@HUSTLY</a>
+      <div class="intro">
+        <div><h1>Tìm đồng đội</h1><p>Khám phá hồ sơ trong và ngoài cuộc thi. Tìm người có kỹ năng gần với bạn cho lần thi tiếp theo.</p></div>
+        <a class="cv-shortcut" href="#cv"><span class="shortcut-icon" data-icon="file-text"></span><span><strong id="own-label">Thêm CV của bạn</strong><small id="own-hint">Nhận gợi ý đồng đội</small></span><span data-icon="arrow-up-right"></span></a>
+      </div>
+    </div>
+  </header>
+  <main class="people-shell">
+    <nav class="people-nav" aria-label="Tìm đồng đội">
+      <a href="#discover"><span data-icon="compass"></span>Khám phá</a>
+      <a href="#match"><span data-icon="layers"></span>Ghép CV</a>
+      <a href="#connections"><span data-icon="link-2"></span>Kết nối</a>
+      <a href="#cv"><span data-icon="file-text"></span>CV của tôi</a>
+    </nav>
+    <div id="page-alert" role="status" aria-live="polite"></div>
+    <section id="people-view" aria-label="Nội dung"><p>Đang tải hồ sơ…</p></section>
+    <section id="cv-view" aria-label="CV của tôi" hidden></section>
+  </main>
+  <dialog id="profile-dialog" aria-labelledby="profile-title"></dialog>
+  <script type="module" src="/people.js"></script>
+</body>
+</html>

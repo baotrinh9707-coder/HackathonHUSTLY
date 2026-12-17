@@ -10,7 +10,7 @@ export default defineConfig({
   webServer: {
     command: 'npm start',
     url: baseURL,
-    env: { HOST: '127.0.0.1', PORT: '4174', OPENAI_API_KEY: '', OPENAI_MODEL: '' },
+    env: { HOST: '127.0.0.1', PORT: '4174', OPENAI_API_KEY: '', OPENAI_MODEL: '', GEMINI_API_KEY: '', HUSTLY_PEOPLE_FILE: ':memory:' },
     reuseExistingServer: false,
   },
 });

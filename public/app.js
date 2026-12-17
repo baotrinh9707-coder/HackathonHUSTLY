@@ -1,4 +1,4 @@
-import {origin, poolPath, briefUrl, eventUrl, tabs, announcements, rounds, skills, teams, topics, guide, about} from './data.js';
+import {poolPath, briefUrl, eventUrl, sitePath, tabs, announcements, rounds, skills, teams, topics, guide, about} from './data.js';
 import {draw, escape, read, save, countdown, linkify} from './ui.js';
 import {renderCheck, setupCheck} from './submission.js';
 import {translate} from './vi.js';
@@ -15,6 +15,7 @@ const params = new URLSearchParams(location.search);
 const isDemo = location.pathname === '/demo';
 const isEnhanced = params.get('prototype') === '1';
 const isMember = params.get('member') === '1' || params.get('tab') === 'myTeam';
+const demoPath = sitePath('/demo', {member:isMember});
 const filterDefaults = {status:'Any', skills:[], size:'Any', spots:'Any', sort:'Recommended'};
 const coming = ['coming-soon','Coming soon','Soon',''];
 const primaryTabs = isMember ? [...tabs,['myTeam','My team','My team','']] : tabs;
@@ -92,7 +93,8 @@ function render() {
   document.documentElement.lang=state.lang;
   const panel = {announcements:announcementsPanel, teams:teamsPanel, rounds:roundsPanel, discussion:discussionPanel, myTeam:myTeamPanel, 'coming-soon':comingSoon}[state.tab];
   app.innerHTML = poolHeader()+'<main class="pool"><header class="event-title"><p><i></i>Build Phase · in progress</p>'+
-    '<h1><button data-action="info">HACK@HUSTLY <span>'+draw('pool-info')+'</span></button></h1></header>'+
+    '<div class="pool-event-links"><h1><button data-action="info">HACK@HUSTLY <span>'+draw('pool-info')+'</span></button></h1>'+
+    '<a class="pool-people-link" href="'+escape(sitePath('/people',{member:isMember,tab:state.tab,...(isEnhanced?{prototype:'1'}:{})}))+'">'+draw('users')+' Find teammates '+draw('arrow-up-right')+'</a></div></header>'+
     (isMember?'<p class="member-mode-note">Member demo · Changes are saved in this browser.</p>':'')+desktopHighlights()+
     (state.tab === 'teams' ? '<div class="mobile-summary">'+roundSummary()+(isMember?memberSummary():visitor())+'</div>' : '')+
     '<hr class="main-divider"><div id="section-panel" role="tabpanel" aria-labelledby="tab-'+state.tab+'">'+panel()+'</div></main>'+support();
@@ -183,13 +185,13 @@ function roundsPanel() {
     '</ul></nav><article><header><h2>'+round.name+'</h2>'+badge(round.status==='Ongoing'?'Live':round.status,phase[state.round])+'</header>'+
     '<div class="round-details"><section class="surface"><h3 class="kicker">Schedule</h3><dl><div><dt>Opens</dt><dd>'+round.opens+'</dd></div><div><dt>Submission deadline</dt><dd>'+round.closes+'</dd></div></dl></section>'+
     (round.deadline?'<section class="surface time-card"><h3 class="kicker">'+(state.round===1?'Time left to submit':'Opens in')+'</h3>'+timer(round.deadline)+'</section>':'')+
-    '</div>'+(isMember?memberRoundDetails():'')+(isEnhanced&&state.round===1?'<section class="surface rules"><h3>Rà hồ sơ trước khi nộp</h3><p>Đối chiếu hồ sơ và Founder memo theo booklet.</p><a class="pill selected" href="/demo">'+draw('sparkles')+' Rà hồ sơ</a></section>':'')+
+    '</div>'+(isMember?memberRoundDetails():'')+(isEnhanced&&state.round===1?'<section class="surface rules"><h3>Rà hồ sơ trước khi nộp</h3><p>Đối chiếu hồ sơ và Founder memo theo booklet.</p><a class="pill selected" href="'+demoPath+'">'+draw('sparkles')+' Rà hồ sơ</a></section>':'')+
     roundRules()+(isMember?roundAnnouncements():'')+'</article></div>';
 }
 function memberRoundDetails() {
   const content = [
     '<button class="member-button" data-action="member-registration">View registration</button>',
-    '<p>Not submitted</p><a class="member-button" href="/demo">Open the prototype checklist</a>',
+    '<p>Not submitted</p><a class="member-button" href="'+demoPath+'">Open the prototype checklist</a>',
     '',
   ];
   return '<section class="member-card"><h3>Your participation</h3><p>'+roundParticipation[state.round]+'</p>'+content[state.round]+'</section>';
@@ -338,7 +340,7 @@ function dialog(type,id) {
     '<section><h3>About</h3><p>'+escape(about)+'</p></section><section><h3>Prizes</h3><ul><li><b>Winner</b> · 2.000.000 VND Cash Prize</li><li><b>2nd Prize</b> · 1.000.000 VND Cash Prize</li><li><b>3rd Prize</b> · 500.000 VND Cash Prize</li><li><b>All Participants</b> · Certificate of Participation, Featured on hustly, Free Workshop, Judge Feedback</li></ul></section>'+
     '<section><h3>Organizers</h3><p>hustly team</p><a href="https://www.linkedin.com/company/hustly4real/" target="_blank" rel="noopener noreferrer">LinkedIn</a></section>'+
     '<section><h3>Links</h3><p><a href="https://discord.gg/XDvgrMPsV" target="_blank" rel="noopener noreferrer">Website · discord.gg/XDvgrMPsV</a></p><a href="https://www.instagram.com/hustly.space/" target="_blank" rel="noopener noreferrer">Instagram</a></section></div>'+
-    '<footer><a class="wide-button" href="'+eventUrl+'" target="_blank" rel="noopener noreferrer">Go to event page '+draw('external-link')+'</a></footer>'];
+    '<footer><a class="wide-button" href="'+sitePath(eventUrl,{member:isMember})+'">Go to event page '+draw('chevron-right')+'</a></footer>'];
 }
 function skillOptions() {
   const query=state.skillQuery.trim().toLowerCase();
@@ -404,7 +406,7 @@ function updateHeaderClock() {
 }
 
 const actions = {
-  back:()=>location.assign(origin+'/'),
+  back:()=>location.assign(sitePath('/', {member:isMember})),
   tab:setTab, bell:()=>setTab('announcements'),
   'see-all':()=>{setTab('announcements');document.querySelector('#section-panel').scrollIntoView({block:'start'});},
   'round-rules':()=>{state.round=0;setTab('rounds');document.querySelector('.rules')?.scrollIntoView({block:'nearest'});},
@@ -438,7 +440,7 @@ const actions = {
   'member-profile':v=>open('member-profile',v),
   'new-topic':()=>open('new-topic'),
   'forum-sort':v=>{state.forumSort=v;render();}, category:v=>{state.category=v;render();}, topic:v=>open('topic',v),
-  'sign-in':()=>location.assign(origin+'/auth/login?next='+encodeURIComponent(poolPath+'?tab=discussion')),
+  'sign-in':()=>location.assign(sitePath('/auth/login', {next:location.pathname + location.search})),
   like:(key,button)=>{
     if (!isMember) {
       notify('Sign in to join the discussion.');
