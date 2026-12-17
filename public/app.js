@@ -2,6 +2,11 @@ import {origin, poolPath, briefUrl, eventUrl, tabs, announcements, rounds, skill
 import {draw, escape, read, save, countdown, linkify} from './ui.js';
 import {renderCheck, setupCheck} from './submission.js';
 import {translate} from './vi.js';
+import {
+  demoTeam, roundParticipation, memberAnnouncements, memberTopic, unreadNewsIds, unreadTopicIds,
+  markMemberRead, localTopics, topicComments, memberLikes, toggleMemberLike, addMemberTopic,
+  addMemberComment, memberSummary, myTeamPanel, registrationDetails, rosterMember, topicComposer,
+} from './member.js';
 
 const app = document.querySelector('#app');
 const overlays = document.querySelector('#overlays');
@@ -9,9 +14,13 @@ const notices = document.querySelector('#notifications');
 const params = new URLSearchParams(location.search);
 const isDemo = location.pathname === '/demo';
 const isEnhanced = params.get('prototype') === '1';
+const isMember = params.get('member') === '1' || params.get('tab') === 'myTeam';
 const filterDefaults = {status:'Any', skills:[], size:'Any', spots:'Any', sort:'Recommended'};
 const coming = ['coming-soon','Coming soon','Soon',''];
-const allTabs = [...tabs,coming];
+const primaryTabs = isMember ? [...tabs,['myTeam','My team','My team','']] : tabs;
+const allTabs = [...primaryTabs,coming];
+const poolTeams = isMember ? [demoTeam,...teams] : teams;
+const poolAnnouncements = isMember ? [...memberAnnouncements,...announcements] : announcements;
 const state = {
   tab: allTabs.some(([id]) => id === params.get('tab')) ? params.get('tab') : 'announcements',
   teamQuery: params.get('q') || '', registration:'All', filters:{...filterDefaults}, filterDraft:null, skillQuery:'',
@@ -35,13 +44,20 @@ const liveClock = (deadline=rounds[1].deadline) => '<span class="inline-clock" d
 const timer = deadline => '<div class="timer" role="timer" data-timer="'+deadline+'">'+countdown(deadline).parts.map((part,i) => '<div><strong>'+part+'</strong><small>'+['days','hrs','min','sec'][i]+'</small></div>').join('')+'</div>';
 
 function poolHeader() {
+  const unreadNews = isMember ? unreadNewsIds().length : 0;
+  const unreadForum = isMember ? unreadTopicIds().length : 0;
+  const counts = {announcements:unreadNews, discussion:unreadForum};
+  const modeLink = isMember
+    ? '<a role="menuitem" href="'+poolPath+'?tab=announcements">Back to guest view</a>'
+    : '<a role="menuitem" href="'+poolPath+'?tab=myTeam&amp;member=1">Try member mode</a>';
   return '<div class="sticky"><div class="nav-shell"><div class="back">'+iconBtn('chevron-left','Back','back')+'</div>'+
     '<div role="tablist" aria-label="Pool sections" class="tabs">'+allTabs.map(([id,name,short,icon]) =>
-      '<button type="button" role="tab" id="tab-'+id+'" aria-controls="section-panel" aria-label="'+name+'" aria-selected="'+(id===state.tab)+'" tabindex="'+(id===state.tab?'0':'-1')+'" data-action="tab" data-value="'+id+'">'+(icon?draw(icon):'')+'<span class="short">'+short+'</span><span class="long">'+name+'</span></button>'
+      '<button type="button" role="tab" id="tab-'+id+'" aria-controls="section-panel" aria-label="'+name+'" aria-selected="'+(id===state.tab)+'" tabindex="'+(id===state.tab?'0':'-1')+'" data-action="tab" data-value="'+id+'">'+(icon?draw(icon):'')+'<span class="short">'+short+'</span><span class="long">'+name+'</span>'+
+      (counts[id]?'<span class="member-counter" aria-hidden="true">'+counts[id]+'</span>':'')+'</button>'
     ).join('')+'</div><div class="header-actions"><div class="header-clock" aria-label="Competition summary">'+liveClock()+'</div>'+
-    iconBtn('pool-news','Announcements, 0 unread','bell')+'<div class="appearance">'+iconBtn(state.theme==='dark'?'moon':'sun','Toggle theme','theme')+
+    iconBtn('pool-news','Announcements, '+unreadNews+' unread','bell')+'<div class="appearance">'+iconBtn(state.theme==='dark'?'moon':'sun','Toggle theme','theme')+
     '<button class="icon-button" aria-label="Change language / Đổi ngôn ngữ" data-action="lang">'+state.lang.toUpperCase()+'</button></div>'+iconBtn('settings','Settings','settings','aria-haspopup="menu" aria-expanded="'+state.settings+'"')+
-    (state.settings ? '<div class="settings-menu" role="menu" aria-label="Settings"><button role="menuitem" data-action="guide">'+draw('circle-help')+'How this pool works</button></div>':'')+
+    (state.settings ? '<div class="settings-menu" role="menu" aria-label="Settings"><button role="menuitem" data-action="guide">'+draw('circle-help')+'How this pool works</button>'+modeLink+'</div>':'')+
     '</div></div></div>';
 }
 
@@ -54,13 +70,16 @@ function visitor() {
 }
 
 function desktopHighlights() {
+  const unread = isMember ? unreadNewsIds() : [];
   return '<div class="wide-summary"><section class="desktop-round" aria-label="CURRENT ROUND"><header><p class="kicker">CURRENT ROUND</p>'+
     '<span class="phase-progress" role="img" aria-label="Progress: step 3 of 4"><i></i><i></i><i></i><i></i></span></header>'+
     '<div><h2>Build Phase</h2><p>Submission deadline · 19/12/2026 21:00</p></div>'+timer(rounds[1].deadline)+
-    '<div class="desktop-rules"><button class="pill" data-action="round-rules">Rules</button></div></section>'+
-    '<section class="desktop-team"><h2 class="kicker">MY TEAM</h2>'+visitor()+'</section>'+
+    '<div class="desktop-rules"><button class="pill" data-action="round-rules">Rules</button>'+
+    (isMember?'<button class="member-button" data-action="member-round" data-value="1">View submission</button>':'')+'</div></section>'+
+    '<section class="desktop-team"><h2 class="kicker">MY TEAM</h2>'+(isMember?memberSummary():visitor())+'</section>'+
     '<section class="desktop-news"><header><h2 class="kicker">ANNOUNCEMENTS</h2><button data-action="see-all">See all →</button></header><ul>'+
-    announcements.map(item=>'<li><button data-action="announcement" data-value="'+item.id+'"><strong>'+escape(item.title)+'</strong><small>General · '+item.date+'</small></button></li>').join('')+'</ul></section></div>';
+    poolAnnouncements.slice(0,3).map(item=>'<li><button data-action="announcement" data-value="'+item.id+'"><strong>'+escape(item.title)+'</strong><small>'+
+      escape(item.category||'General')+' · '+item.date+(unread.includes(item.id)?' · Unread':'')+'</small></button></li>').join('')+'</ul></section></div>';
 }
 
 function render() {
@@ -71,11 +90,11 @@ function render() {
   }
   document.documentElement.dataset.theme=state.theme;
   document.documentElement.lang=state.lang;
-  const panel = {announcements:announcementsPanel, teams:teamsPanel, rounds:roundsPanel, discussion:discussionPanel, 'coming-soon':comingSoon}[state.tab];
+  const panel = {announcements:announcementsPanel, teams:teamsPanel, rounds:roundsPanel, discussion:discussionPanel, myTeam:myTeamPanel, 'coming-soon':comingSoon}[state.tab];
   app.innerHTML = poolHeader()+'<main class="pool"><header class="event-title"><p><i></i>Build Phase · in progress</p>'+
     '<h1><button data-action="info">HACK@HUSTLY <span>'+draw('pool-info')+'</span></button></h1></header>'+
-    desktopHighlights()+
-    (state.tab === 'teams' ? '<div class="mobile-summary">'+roundSummary()+visitor()+'</div>' : '')+
+    (isMember?'<p class="member-mode-note">Member demo · Changes are saved in this browser.</p>':'')+desktopHighlights()+
+    (state.tab === 'teams' ? '<div class="mobile-summary">'+roundSummary()+(isMember?memberSummary():visitor())+'</div>' : '')+
     '<hr class="main-divider"><div id="section-panel" role="tabpanel" aria-labelledby="tab-'+state.tab+'">'+panel()+'</div></main>'+support();
   localize(app);
   updateHeaderClock();
@@ -85,21 +104,23 @@ function localize(element) {
   if (state.lang==='vi') translate(element);
 }
 
-function meta(item) {
-  return '<div class="meta">'+(item.pinned?badge('Pinned','solid'):'')+badge('General')+'<time>'+item.date+'</time></div>';
+function meta(item, unread=false) {
+  return '<div class="meta">'+(unread?'<span class="member-status">Unread</span>':'')+
+    (item.pinned?badge('Pinned','solid'):'')+badge(item.category||'General')+'<time>'+item.date+'</time></div>';
 }
 function attachment(item) {
   return item.image ? '<ul class="attachments" aria-label="Attachments"><li><button type="button" class="thumb" aria-label="Open image 1 of 1" data-action="image" data-value="'+item.id+'"><img alt="" src="'+item.image+'"></button></li></ul>' : '';
 }
 function announcementsPanel() {
+  const unread = isMember ? unreadNewsIds() : [];
   return '<section class="news column"><h2>Announcements</h2><div class="pills" role="group" aria-label="Filter announcements">'+pill('All','announcement-filter','all',true)+'</div>'+
-    '<ul class="announcements">'+announcements.map(item => '<li class="announcement surface"><button type="button" class="announcement-body'+(item.image?' with-image':'')+'" data-action="announcement" data-value="'+item.id+'">'+meta(item)+
+    '<ul class="announcements">'+poolAnnouncements.map(item => '<li class="announcement surface"><button type="button" class="announcement-body'+(item.image?' with-image':'')+'" data-action="announcement" data-value="'+item.id+'">'+meta(item,unread.includes(item.id))+
       '<h3>'+escape(item.title)+'</h3><p>'+escape(item.body)+'</p><span class="read-more">Read more'+draw('chevron-right')+'</span></button>'+attachment(item)+'</li>').join('')+'</ul></section>';
 }
 
 function filterTeams(filters=state.filters, registration=state.registration) {
   const query = state.teamQuery.trim().toLocaleLowerCase();
-  const matching = teams.filter(t =>
+  const matching = poolTeams.filter(t =>
     (!query || [t.name,t.motto].some(s => s.toLocaleLowerCase().includes(query))) &&
     (registration === 'All' || t.registered === (registration === 'Registered')) &&
     (filters.status !== 'Still competing' || (t.registered && !t.eliminated)) &&
@@ -115,9 +136,11 @@ function filterTeams(filters=state.filters, registration=state.registration) {
   return matching;
 }
 function teamStage(t) {
+  if (t.id===demoTeam.id) return badge('Registered','solid');
   return t.eliminated ? badge('Eliminated','solid') : t.registered ? badge('★ Build Phase','build') : '';
 }
 function avatar(t, large=false) {
+  if (t===demoTeam) return '<span class="member-initial" aria-hidden="true">'+t.initials+'</span>';
   return '<span class="avatar tone-'+(t.id%6)+(large?' large':'')+'">'+escape(t.initials)+'</span>';
 }
 function teamResults() {
@@ -132,7 +155,7 @@ function teamResults() {
 }
 function teamsPanel() {
   const active = Object.entries(state.filters).filter(([key,value]) => key==='skills'?value.length:value!==filterDefaults[key]).length + Number(state.registration!=='All');
-  return '<section class="teams column"><div class="section-heading"><h2>All teams in the pool</h2><p id="team-count">'+filterTeams().length+' of '+teams.length+' teams</p></div>'+
+  return '<section class="teams column"><div class="section-heading"><h2>All teams in the pool</h2><p id="team-count">'+filterTeams().length+' of '+poolTeams.length+' teams</p></div>'+
     search('Search teams',state.teamQuery,'teams')+'<div class="filter-bar"><div class="segments">'+registrationOptions.map(x=>pill(x,'registration',x,x===state.registration)).join('')+
     '</div><button class="pill filter" data-action="filter">'+draw('list-filter')+' Filter'+(active?' <span>'+active+'</span>':'')+'</button></div>'+
     '<div id="team-results">'+teamResults()+'</div></section>';
@@ -140,6 +163,11 @@ function teamsPanel() {
 
 function roundRules() {
   const rules = state.rules[state.round];
+  if (isMember) {
+    const published = activeRound().rules ?? [];
+    return '<section class="surface rules"><h3 class="kicker">Round rules</h3>'+
+      (published.length?'<ul>'+published.map(rule=>'<li>'+escape(rule)+'</li>').join('')+'</ul>':'<p>'+escape(activeRound().empty)+'</p>')+'</section>';
+  }
   const edit = (item,i) => '<form class="rule-form" data-form="rule" data-index="'+i+'"><input name="rule" required maxlength="500" aria-label="'+(i===-1?'New rule':'Rule')+'" placeholder="Write one rule for this round" value="'+escape(item)+'"><button class="pill selected" type="submit" '+(item?'':'disabled')+'>'+(i===-1?'Add':'Save')+'</button><button class="pill" data-action="rule-cancel" type="button">Cancel</button></form>';
   return '<section class="surface rules"><h3 class="kicker">Round rules</h3>'+
     (rules.length?'<ul>'+rules.map((rule,i)=>'<li>'+(state.editRule===i?edit(rule,i):escape(rule)+' <button class="edit-rule" aria-label="Edit rule" data-action="rule-edit" data-value="'+i+'">'+draw('pencil')+'</button>')+'</li>').join('')+'</ul>':
@@ -155,7 +183,23 @@ function roundsPanel() {
     '</ul></nav><article><header><h2>'+round.name+'</h2>'+badge(round.status==='Ongoing'?'Live':round.status,phase[state.round])+'</header>'+
     '<div class="round-details"><section class="surface"><h3 class="kicker">Schedule</h3><dl><div><dt>Opens</dt><dd>'+round.opens+'</dd></div><div><dt>Submission deadline</dt><dd>'+round.closes+'</dd></div></dl></section>'+
     (round.deadline?'<section class="surface time-card"><h3 class="kicker">'+(state.round===1?'Time left to submit':'Opens in')+'</h3>'+timer(round.deadline)+'</section>':'')+
-    '</div>'+(isEnhanced&&state.round===1?'<section class="surface rules"><h3>Rà hồ sơ trước khi nộp</h3><p>Đối chiếu hồ sơ và Founder memo theo booklet.</p><a class="pill selected" href="/demo">'+draw('sparkles')+' Rà hồ sơ</a></section>':'')+roundRules()+'</article></div>';
+    '</div>'+(isMember?memberRoundDetails():'')+(isEnhanced&&state.round===1?'<section class="surface rules"><h3>Rà hồ sơ trước khi nộp</h3><p>Đối chiếu hồ sơ và Founder memo theo booklet.</p><a class="pill selected" href="/demo">'+draw('sparkles')+' Rà hồ sơ</a></section>':'')+
+    roundRules()+(isMember?roundAnnouncements():'')+'</article></div>';
+}
+function memberRoundDetails() {
+  const content = [
+    '<button class="member-button" data-action="member-registration">View registration</button>',
+    '<p>Not submitted</p><a class="member-button" href="/demo">Open the prototype checklist</a>',
+    '',
+  ];
+  return '<section class="member-card"><h3>Your participation</h3><p>'+roundParticipation[state.round]+'</p>'+content[state.round]+'</section>';
+}
+function roundAnnouncements() {
+  const items = poolAnnouncements.filter(item=>item.round===state.round);
+  if (!items.length) return '';
+  return '<section class="member-card"><h3>Announcements for this round</h3><ul class="member-list">'+
+    items.map(item=>'<li><button data-action="announcement" data-value="'+item.id+'"><b>'+escape(item.title)+'</b>'+
+      '<small>'+item.date+'</small>'+draw('chevron-right')+'</button></li>').join('')+'</ul></section>';
 }
 function comingSoon() {
   const cards=[
@@ -167,21 +211,35 @@ function comingSoon() {
 
 function forumResults() {
   const query = state.forumQuery.trim().toLocaleLowerCase();
-  const found = topics.filter(topic=>(state.category==='All'||topic.category===state.category)&&
+  const found = forumTopics().filter(topic=>(state.category==='All'||topic.category===state.category)&&
     (!query || (topic.title+' '+topic.body).toLocaleLowerCase().includes(query)));
-  if (state.forumSort==='Popular') found.sort((a,b)=>Number(Boolean(b.pinned))-Number(Boolean(a.pinned))||b.comments.length-a.comments.length);
-  return found.length?'<ul class="surface data-list">'+found.map(topic=>'<li><button class="topic-row" data-action="topic" data-value="'+topic.id+'">'+organizerAvatar()+
-    '<span class="row-copy"><span class="meta">'+(topic.pinned?badge('⚐ Pinned','solid'):'')+badge(topic.category)+'</span><strong>'+escape(topic.title)+'</strong>'+
-    '<span class="topic-preview">'+escape(topic.body)+'</span><span class="topic-by"><b>hustly team</b>'+badge('BTC','btc')+' · '+topic.when+
-    '<span>'+draw('message-square')+' '+topic.comments.length+'</span><span>'+draw('heart')+' 0</span></span></span></button></li>').join('')+'</ul>':
+  const unread = isMember ? unreadTopicIds() : [];
+  const likes = isMember ? memberLikes() : {};
+  const commentCount = topic=>topicComments(topic,isMember).length;
+  if (state.forumSort==='Popular') found.sort((a,b)=>Number(Boolean(b.pinned))-Number(Boolean(a.pinned))||
+    commentCount(b)+Number(Boolean(likes[b.id]))-commentCount(a)-Number(Boolean(likes[a.id])));
+  return found.length?'<ul class="surface data-list">'+found.map(topic=>'<li><button class="topic-row" data-action="topic" data-value="'+topic.id+'">'+topicAvatar(topic)+
+    '<span class="row-copy"><span class="meta">'+(topic.pinned?badge('⚐ Pinned','solid'):'')+badge(topic.category)+
+    (unread.includes(topic.id)?'<span class="member-status">New activity</span>':'')+'</span><strong>'+escape(topic.title)+'</strong>'+
+    '<span class="topic-preview">'+escape(topic.body)+'</span><span class="topic-by">'+topicAuthor(topic)+' · '+topic.when+
+    '<span>'+draw('message-square')+' '+commentCount(topic)+'</span><span>'+draw('heart')+' '+Number(Boolean(likes[topic.id]))+'</span></span></span></button></li>').join('')+'</ul>':
     '<p class="empty">No topics yet.</p>';
+}
+function forumTopics() {
+  return isMember ? [memberTopic,...localTopics(),...topics] : topics;
+}
+function topicAuthor(topic) {
+  return topic.local?'<b>'+escape(topic.author)+'</b>':'<b>hustly team</b> '+badge('BTC','btc');
+}
+function topicAvatar(topic) {
+  return topic.local?'<span class="member-initial" aria-hidden="true">'+escape(topic.author[0])+'</span>':organizerAvatar();
 }
 function organizerAvatar() {
   return '<span class="avatar organizer" aria-hidden="true"><img alt="" src="/assets/organizer.png"></span>';
 }
 function discussionPanel() {
   return '<section class="discussion column"><div class="section-heading forum-heading"><div><h2>Discussion</h2><p>Ask questions, find teammates and share experience with everyone in the pool.</p></div>'+
-    '<button class="pill sign-in" data-action="sign-in">Sign in</button></div><div class="forum-tools">'+
+    (isMember?'<button class="member-button primary" data-action="new-topic">New topic</button>':'<button class="pill sign-in" data-action="sign-in">Sign in</button>')+'</div><div class="forum-tools">'+
     search('Search topics',state.forumQuery,'forum','Search topics','text')+'<div class="segments">'+['Newest','Popular'].map(x=>pill(x,'forum-sort',x,state.forumSort===x)).join('')+'</div></div>'+
     '<div class="pills categories">'+categories.map(x=>pill(x,'category',x,x===state.category)).join('')+'</div><div id="forum-results">'+forumResults()+'</div></section>';
 }
@@ -194,23 +252,43 @@ function support() {
 
 function open(type, id) {
   state.dialogs.push({type,id, focus:document.activeElement});
+  if (isMember && (type==='announcement'||type==='topic')) markMemberRead(type,id);
   if (type==='filter') {
     state.filterDraft = {...state.filters,skills:[...state.filters.skills],registration:state.registration};
     state.skillQuery = '';
   }
   renderOverlays();
-  overlays.lastElementChild?.querySelector('button, input')?.focus({preventScroll:true});
+  const layer = overlays.lastElementChild;
+  (layer?.querySelector(type==='new-topic'?'[name=title]':'button, input'))?.focus({preventScroll:true});
 }
 function close() {
   const previous = state.dialogs.pop();
-  renderOverlays();
+  const updateReadIndicators = isMember && ['announcement','topic'].includes(previous?.type);
+  if (updateReadIndicators) render();
+  else renderOverlays();
   if (previous?.focus.isConnected) previous.focus.focus({preventScroll:true});
   else if (state.dialogs.length) overlays.lastElementChild?.querySelector('button, input')?.focus({preventScroll:true});
+  else if (updateReadIndicators) document.querySelector('[data-action="'+previous.type+'"][data-value="'+CSS.escape(previous.id)+'"]')?.focus({preventScroll:true});
+}
+function memberDialog(title, content) {
+  return ['member-dialog',title,'<header><h2>'+escape(title)+'</h2>'+iconBtn('x','Close','close')+'</header><div class="dialog-scroll">'+content+'</div>'];
+}
+function topicReactions(label, key, likes) {
+  const pressed = Boolean(likes[key]);
+  return '<button class="pill" type="button" aria-label="'+label+'" '+(isMember?'aria-pressed="'+pressed+'" ':'')+
+    'data-action="like" data-value="'+escape(key)+'">'+draw('heart')+' '+Number(pressed)+'</button>';
 }
 function dialog(type,id) {
+  if (type==='member-registration') return memberDialog('View registration',registrationDetails());
+  if (type==='member-profile') {
+    const person = rosterMember(id);
+    return memberDialog(person.name,'<p class="member-status">'+person.role+'</p><dl class="member-fields"><dt>Skillsets</dt><dd>'+person.skills+'</dd></dl>');
+  }
+  if (type==='new-topic') return memberDialog('New topic',topicComposer(categories.slice(1)));
   if (type==='announcement') {
-    const item=announcements.find(a=>a.id===id);
-    return ['announcement-dialog',item.title,'<header>'+meta(item)+'<h2>'+escape(item.title)+'</h2>'+iconBtn('x','Close','close')+'</header><div class="dialog-scroll"><div class="announcement-text">'+escape(item.body)+'</div>'+attachment(item)+'</div>'];
+    const item=poolAnnouncements.find(a=>a.id===id);
+    return ['announcement-dialog',item.title,'<header>'+meta(item)+'<h2>'+escape(item.title)+'</h2>'+iconBtn('x','Close','close')+'</header><div class="dialog-scroll"><div class="announcement-text">'+
+      (memberAnnouncements.includes(item)?linkify(item.body):escape(item.body))+'</div>'+attachment(item)+'</div>'];
   }
   if (type==='image') {
     const item=announcements.find(a=>a.id===id);
@@ -224,7 +302,11 @@ function dialog(type,id) {
       '<button class="wide-button" data-action="filter-apply">See '+filterTeams(state.filterDraft,state.filterDraft.registration).length+' teams</button>'];
   }
   if (type==='team') {
-    const t=teams[id];
+    const t=poolTeams.find(team=>String(team.id)===String(id));
+    if (t===demoTeam) {
+      return memberDialog(demoTeam.name,'<p class="member-status">Roster locked</p><p>'+demoTeam.motto+'</p>'+
+        '<button class="member-button" data-action="member-registration">View registration</button>');
+    }
     return ['team-dialog',t.name,'<div class="modal-art"></div>'+iconBtn('x','Close','close')+'<div class="dialog-scroll team-detail">'+avatar(t,true)+
       '<div class="team-name"><h2>'+escape(t.name)+'</h2>'+teamStage(t)+'</div><p>'+escape(t.motto)+'</p>'+
       '<div class="member-label kicker">Members <span>'+t.members+'/'+t.size+'</span></div>'+
@@ -236,12 +318,18 @@ function dialog(type,id) {
       '<h3>About</h3><p>No information available</p><h3>Skillsets</h3><p>Not added</p><h3>Projects</h3><p>No projects yet</p><h3>Competitions</h3><p>No competitions yet</p></div>'];
   }
   if (type==='topic') {
-    const t=topics.find(a=>a.id===id);
+    const t=forumTopics().find(a=>a.id===id);
+    const comments=topicComments(t,isMember);
+    const likes=isMember?memberLikes():{};
+    const composer='<form class="member-comment" data-form="member-comment" data-topic="'+escape(t.id)+'">'+
+      '<label><span class="sr-only">Write a comment</span><textarea name="body" placeholder="Write a comment…" maxlength="2000" rows="2" required></textarea></label>'+
+      '<button class="member-button primary" type="submit" disabled>Send</button></form>';
     return ['topic-dialog',t.title,'<header>'+badge(t.category)+iconBtn('x','Close','close')+'</header><div class="dialog-scroll"><h2>'+escape(t.title)+'</h2>'+
-      '<div class="author">'+organizerAvatar()+'<span><b>hustly team</b> '+badge('BTC','btc')+'<small>'+t.when+'</small></span></div>'+
-      '<p>'+linkify(t.body)+'</p><div class="reactions"><button class="pill" aria-label="Like topic" data-action="like">'+draw('heart')+' 0</button><span>'+t.comments.length+' comments</span></div>'+
-      (t.comments.length?'<ul class="comments">'+t.comments.map((c,i)=>'<li><span class="avatar tone-'+i+'">'+(i+1)+'</span><div><b>Guest '+(i+1)+'</b><p>'+escape(c)+'</p><button aria-label="Like comment '+(i+1)+'" data-action="like">'+draw('heart')+' 0</button></div></li>').join('')+'</ul>':'<p class="empty">No comments yet.</p>')+
-      '</div><footer>You are viewing as a guest. Sign in to join the discussion.</footer>'];
+      '<div class="author">'+topicAvatar(t)+'<span>'+topicAuthor(t)+'<small>'+t.when+'</small></span></div>'+
+      '<p>'+linkify(t.body)+'</p><div class="reactions">'+topicReactions('Like topic',t.id,likes)+'<span>'+comments.length+(comments.length===1?' comment':' comments')+'</span></div>'+
+      (comments.length?'<ul class="comments">'+comments.map((comment,i)=>'<li><span class="avatar tone-'+(i%6)+'">'+(i+1)+'</span><div><b>'+
+      escape(comment.author)+'</b><p>'+escape(comment.body)+'</p>'+topicReactions('Like comment '+(i+1),t.id+'/'+comment.id,likes)+'</div></li>').join('')+'</ul>':'<p class="empty">No comments yet.</p>')+
+      '</div><footer>'+(isMember?composer:'You are viewing as a guest. Sign in to join the discussion.')+'</footer>'];
   }
   return ['info-dialog','HACK@HUSTLY','<div class="modal-art"></div>'+iconBtn('x','Close','close')+
     '<div class="dialog-scroll info-content"><div class="event-avatar"></div><h2>HACK@HUSTLY</h2><p>hustly.space</p>'+badge('Hà Nội','solid')+
@@ -280,7 +368,8 @@ function refreshFilter() {
   renderOverlays();
 }
 function updateTeamResults() {
-  document.querySelector('#team-count').textContent = filterTeams().length+' of '+teams.length+' teams';
+  document.querySelector('#team-count').textContent = filterTeams().length+' of '+poolTeams.length+' teams';
+  localize(document.querySelector('#team-count'));
   document.querySelector('#team-results').innerHTML = teamResults();
   localize(document.querySelector('#team-results'));
 }
@@ -295,6 +384,7 @@ function setTab(tab, push=true) {
   state.settings=false;
   const url = new URL(location.href);
   url.searchParams.set('tab',tab);
+  if (isMember) url.searchParams.set('member','1');
   history[push?'pushState':'replaceState'](null,'',url);
   render();
   if (oldTab !== tab) window.scrollTo(0,0);
@@ -334,13 +424,30 @@ const actions = {
     close();render();
   },
   'filter-skill':v=>{const selected=state.filterDraft.skills;state.filterDraft.skills=selected.includes(v)?selected.filter(s=>s!==v):[...selected,v];refreshFilter();},
-  more:()=>{state.pageSize+=24;updateTeamResults();}, team:v=>open('team',Number(v)), profile:v=>open('profile',v),
+  more:()=>{state.pageSize+=24;updateTeamResults();}, team:v=>open('team',v), profile:v=>open('profile',v),
   round:v=>{state.round=Number(v);state.editRule=null;render();},
   'rule-edit':v=>{state.editRule=Number(v);render();document.querySelector('.rule-form input')?.focus({preventScroll:true});},
   'rule-cancel':()=>{state.editRule=null;render();},
+  'member-round':v=>{
+    state.round=Number(v);
+    setTab('rounds');
+    document.querySelector('.round-layout article')?.scrollIntoView({block:'start'});
+  },
+  'member-team':()=>{setTab('teams');open('team',demoTeam.id);},
+  'member-registration':()=>open('member-registration'),
+  'member-profile':v=>open('member-profile',v),
+  'new-topic':()=>open('new-topic'),
   'forum-sort':v=>{state.forumSort=v;render();}, category:v=>{state.category=v;render();}, topic:v=>open('topic',v),
   'sign-in':()=>location.assign(origin+'/auth/login?next='+encodeURIComponent(poolPath+'?tab=discussion')),
-  like:()=>notify('Sign in to join the discussion.'),
+  like:(key,button)=>{
+    if (!isMember) {
+      notify('Sign in to join the discussion.');
+      return;
+    }
+    const pressed = toggleMemberLike(key);
+    button.setAttribute('aria-pressed',String(pressed));
+    button.innerHTML=draw('heart')+' '+Number(pressed);
+  },
 };
 Object.keys(optionGroups).forEach(k=>actions['filter-'+k]=v=>{state.filterDraft[k]=v;refreshFilter();});
 
@@ -348,12 +455,17 @@ if (!isDemo) {
   document.addEventListener('click',event=>{
     const target=event.target.closest('[data-action]');
     if (target?.dataset.action==='backdrop' && target!==event.target) return;
-    if (target) actions[target.dataset.action]?.(target.dataset.value);
+    if (target?.dataset.action==='like') actions.like(target.dataset.value,target);
+    else if (target) actions[target.dataset.action]?.(target.dataset.value);
     else if (state.settings&&!event.target.closest('.settings-menu')) {state.settings=false;render();}
   });
   document.addEventListener('input',event=>{
     const field=event.target.dataset.field;
     if (event.target.form?.dataset.form==='rule') {
+      event.target.form.querySelector('[type=submit]').disabled=!event.target.value.trim();
+    }
+    if (event.target.form?.dataset.form==='member-topic') event.target.setCustomValidity('');
+    if (event.target.form?.dataset.form==='member-comment') {
       event.target.form.querySelector('[type=submit]').disabled=!event.target.value.trim();
     }
     if (field==='teams') {
@@ -368,9 +480,43 @@ if (!isDemo) {
     if (field==='skills') {state.skillQuery=event.target.value;document.querySelector('#skill-options').innerHTML=skillOptions();}
   });
   document.addEventListener('submit',event=>{
-    if (event.target.dataset.form!=='rule') return;
+    const form=event.target;
+    const type=form.dataset.form;
+    if (isMember && (type==='member-topic'||type==='member-comment')) {
+      event.preventDefault();
+      const fields=new FormData(form);
+      const body=String(fields.get('body')??'').trim();
+      if (type==='member-comment') {
+        if (!body || body.length>2000) return;
+        addMemberComment(form.dataset.topic,body);
+        render();
+        const thread=overlays.querySelector('.topic-dialog .dialog-scroll');
+        thread.scrollTop=thread.scrollHeight;
+        overlays.querySelector('.member-comment textarea')?.focus({preventScroll:true});
+        return;
+      }
+      const title=String(fields.get('title')??'').trim();
+      const category=fields.get('category');
+      const issue = !title ? ['title','Enter a title.'] : !body ? ['body','Enter a message.'] : null;
+      if (issue) {
+        const input=form.elements.namedItem(issue[0]);
+        input.setCustomValidity(issue[1]);
+        input.reportValidity();
+        return;
+      }
+      if (title.length>120 || body.length>2000 || !categories.slice(1).includes(category)) return;
+      const id=addMemberTopic({title,body,category,anonymous:fields.has('anonymous')});
+      close();
+      state.category=category;
+      state.forumQuery='';
+      render();
+      document.querySelector('[data-action="topic"][data-value="'+CSS.escape(id)+'"]').focus({preventScroll:true});
+      open('topic',id);
+      return;
+    }
+    if (type!=='rule'||isMember) return;
     event.preventDefault();
-    const index=Number(event.target.dataset.index), value=new FormData(event.target).get('rule').trim();
+    const index=Number(form.dataset.index), value=new FormData(form).get('rule').trim();
     if (!value) return;
     if (index===-1) state.rules[state.round].push(value);
     else state.rules[state.round][index]=value;
@@ -388,7 +534,7 @@ if (!isDemo) {
     const tab=event.target.closest('[role=tab]');
     if (tab && ['ArrowRight','ArrowLeft','Home','End'].includes(event.key)) {
       event.preventDefault();
-      const available=matchMedia('(min-width:640px)').matches?allTabs:tabs;
+      const available=matchMedia('(min-width:640px)').matches?allTabs:primaryTabs;
       const here=available.findIndex(([id])=>id===state.tab);
       const next={ArrowRight:(here+1)%available.length,ArrowLeft:(here+available.length-1)%available.length,Home:0,End:available.length-1}[event.key];
       setTab(available[next][0]);
@@ -399,6 +545,8 @@ if (!isDemo) {
   window.addEventListener('popstate',()=>{
     const url=new URL(location.href), tab=url.searchParams.get('tab')||'announcements';
     state.teamQuery=url.searchParams.get('q')||'';
+    state.dialogs=[];
+    state.settings=false;
     if (allTabs.some(([id])=>id===tab)) {state.tab=tab;render();}
   });
   setInterval(()=>{

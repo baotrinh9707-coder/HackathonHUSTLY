@@ -30,6 +30,21 @@ const labels = {
   'Documents':'Tài liệu','Project library':'Thư viện dự án','In development':'Đang phát triển',
   'Rules, guides and templates will be collected here.':'Thể lệ, hướng dẫn và biểu mẫu sẽ được tập hợp ở đây.',
   'Browse past winning projects for inspiration.':'Xem lại các dự án đạt giải để lấy cảm hứng.',
+  'My team':'Đội của tôi', 'Try member mode':'Thử chế độ thành viên', 'Back to guest view':'Về chế độ khách',
+  'Open team workspace':'Mở không gian đội','Team workspace':'Không gian đội',
+  'Member demo · Changes are saved in this browser.':'Demo thành viên · Thay đổi lưu trong trình duyệt này.',
+  'Review your registration, roster and round status.':'Xem hồ sơ đăng ký, thành viên và trạng thái từng vòng.',
+  'Team profile':'Thông tin đội','Roster locked':'Đã khóa danh sách đội','Roster locked · 3/3':'Đã khóa danh sách đội · 3/3',
+  'Your participation':'Trạng thái tham gia','Submission status':'Trạng thái nộp bài','View submission':'Xem trạng thái nộp bài',
+  'Not submitted':'Chưa nộp','Build Phase · Not submitted':'Build Phase · Chưa nộp',
+  'View registration':'Xem hồ sơ đăng ký','View in Teams':'Xem trong danh sách đội','Read-only application':'Hồ sơ chỉ đọc',
+  'Team name':'Tên đội','Team slogan':'Khẩu hiệu','Discovery source':'Biết đến cuộc thi qua','Our journey':'Tiến trình của đội',
+  'Captain':'Đội trưởng','Member':'Thành viên','Passed':'Đã qua','Not taking part in this round':'Không tham gia vòng này',
+  'Not open yet':'Chưa mở','Open the prototype checklist':'Mở checklist rà hồ sơ',
+  'Unread':'Chưa đọc','New activity':'Có hoạt động mới','Announcements for this round':'Thông báo của vòng này',
+  'New topic':'Tạo chủ đề','Category':'Danh mục','Choose a category':'Chọn danh mục','Title':'Tiêu đề','Content':'Nội dung',
+  'Post anonymously':'Đăng ẩn danh','Post locally':'Đăng trong demo','Anonymous':'Ẩn danh',
+  'Write a comment':'Viết bình luận','Write a comment…':'Viết bình luận…','Send':'Gửi','Like topic':'Thích chủ đề',
 };
 
 function localText(text) {
@@ -42,6 +57,9 @@ function localText(text) {
       .replace(/^Step (\d+)\/(\d+)$/, 'Bước $1/$2')
       .replace(/^Step (\d+)$/, 'Bước $1')
       .replace(/^(\d+) people$/, '$1 người')
+      .replace(/^Announcements, (\d+) unread$/, 'Thông báo, $1 chưa đọc')
+      .replace(/^(\d+) comments?$/, '$1 bình luận')
+      .replace(/^Like comment (\d+)$/, 'Thích bình luận $1')
       .replace(/^General · /,'Chung · ');
   return text.replace(trimmed,translated);
 }
