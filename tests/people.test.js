@@ -90,6 +90,31 @@ test('a long Gemini project description is shortened without rejecting the CV', 
   assert.throws(() => normalizeCv({ ...sample, experience: [project] }), /quá dài/);
 });
 
+test('Gemini ongoing entries with an end date and minor date quirks are normalized cleanly', async () => {
+  const fetchImpl = async () => Response.json({
+    steps: [{ type: 'model_output', content: [{ type: 'text', text: '```json\n' + JSON.stringify({
+      ...sampleProfile,
+      summary: null,
+      experience: [
+        { title: 'Research Assistant', detail: 'VNUHCM', start: { year: 2025, month: 11, day: null }, end: { year: 2025, month: 11, day: null }, ongoing: true },
+        { title: 'Bad day entry', detail: 'Desc', start: { year: 2025, month: 2, day: 29 }, end: { year: 2024, month: 1, day: null }, ongoing: false },
+        { title: '   ', detail: 'Ignored blank title', start: null, end: null, ongoing: false },
+      ],
+      technicalSkills: [...sampleSkills, null, ''], otherSkills: [], statedInterests: sampleInterests, coreExpertise: [],
+    }) + '\n```' }] }],
+  });
+  const cv = await extractCv(pdf, 'application/pdf', { key: 'test-only', model: 'test-model', fetchImpl });
+  assert.equal(cv.summary, '');
+  assert.deepEqual(cv.skills, sampleSkills);
+  assert.equal(cv.experience.length, 2);
+  assert.deepEqual(cv.experience[0], {
+    title: 'Research Assistant', detail: 'VNUHCM',
+    start: { year: 2025, month: 11, day: null }, end: null, ongoing: true,
+  });
+  assert.deepEqual(cv.experience[1].start, { year: 2025, month: 2, day: null });
+  assert.equal(cv.experience[1].end, null);
+});
+
 test('Gemini retries overload twice and keeps the same request until it succeeds', async () => {
   const requests = [];
   const fetchImpl = async (_, options) => {
