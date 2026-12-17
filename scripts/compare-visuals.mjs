@@ -1,6 +1,5 @@
-import {chromium} from 'playwright';
+import {chromium} from '@playwright/test';
 import {spawn} from 'node:child_process';
-import {existsSync} from 'node:fs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {once} from 'node:events';
 import {PNG} from 'pngjs';
@@ -8,7 +7,6 @@ import pixelmatch from 'pixelmatch';
 import {origin,poolPath} from '../public/data.js';
 
 const output='test-results/visual';
-const edge='C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const local='http://127.0.0.1:4175';
 const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'4175',HOST:'127.0.0.1'},stdio:['ignore','pipe','inherit'],windowsHide:true});
 let browser;
@@ -49,7 +47,7 @@ try {
     once(server.stdout,'data'),
     once(server,'exit').then(()=>{throw new Error('Local server failed to start');}),
   ]);
-  browser=await chromium.launch(existsSync(edge)?{executablePath:edge}:{});
+  browser=await chromium.launch();
   await mkdir(output,{recursive:true});
   for (const viewport of [{width:390,height:844},{width:639,height:669},{width:1440,height:900}]) {
     const context=await browser.newContext({viewport,colorScheme:'dark'});
