@@ -1,4 +1,4 @@
-import { draw, escape } from './ui.js';
+import { draw, escape, setupThemeControl } from './ui.js';
 import { fold, formatDate } from './cv.js';
 import { mountCvEditor } from './cv-editor.js';
 import { poolPath, sitePath, tabs } from './data.js';
@@ -27,6 +27,7 @@ const poolQuery = {tab, member};
 if (entry.get('prototype') === '1') poolQuery.prototype = '1';
 find('#pool-back').href = sitePath(poolPath, poolQuery);
 for (const icon of document.querySelectorAll('[data-icon]')) icon.innerHTML = draw(icon.dataset.icon);
+setupThemeControl(find('#people-theme'));
 
 const route = () => Object.hasOwn(labels, location.hash.slice(1)) ? location.hash.slice(1) : 'discover';
 const personById = id => data.people.find(person => person.id === id);

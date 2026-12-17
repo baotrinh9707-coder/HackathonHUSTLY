@@ -28,6 +28,19 @@ export function save(key,value) {
   try { localStorage.setItem(key,JSON.stringify(value)); }
   catch { /* Storage can be disabled by the browser. */ }
 }
+export function setupThemeControl(button) {
+  function apply(theme) {
+    document.documentElement.dataset.theme = theme;
+    button.innerHTML = draw(theme === 'dark' ? 'sun' : 'moon');
+    button.setAttribute('aria-pressed', String(theme === 'dark'));
+  }
+  apply(read('pool-theme','dark'));
+  button.addEventListener('click', () => {
+    const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    save('pool-theme', theme);
+    apply(theme);
+  });
+}
 export function countdown(deadline, now=Date.now()) {
   let seconds=Math.max(0,Math.floor((Date.parse(deadline)-now)/1000));
   const parts=[86400,3600,60,1].map(divisor=>{

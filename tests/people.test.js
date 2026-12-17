@@ -60,7 +60,7 @@ test('CV reader rejects invalid files, missing configuration and unreadable upst
   assert.throws(() => validateUpload(Buffer.from('PK\x03\x04regular.zip'), docxType), { status: 415 });
   assert.doesNotThrow(() => validateUpload(Buffer.from('PK\x03\x04word/document.xml'), docxType));
   await assert.rejects(extractCv(pdf, 'application/pdf', {}), { status: 503 });
-  for (const [reply, status] of [[new Response(null, { status: 429 }), 429], [Response.json({ steps: [] }), 422]]) {
+  for (const [reply, status] of [[new Response(null, { status: 429 }), 429], [new Response(null, { status: 503 }), 503], [Response.json({ steps: [] }), 422]]) {
     await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test', model: 'test', fetchImpl: async () => reply }), { status });
   }
 });

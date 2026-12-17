@@ -1,6 +1,6 @@
 import { announcements, briefUrl, eventUrl, poolPath, rounds, sitePath } from './data.js';
 import { contests, projects } from './site-data.js';
-import { draw, escape as esc, read, save } from './ui.js';
+import { draw, escape as esc, read, save, setupThemeControl } from './ui.js';
 import { fold } from './cv.js';
 
 const root = document.querySelector('#site');
@@ -33,7 +33,7 @@ function nav() {
     <a class="site-brand" href="${href('/')}"><span>h</span> hustlyspace <small>LOCAL</small></a>
     <nav aria-label="Điều hướng chính">${items.map(([route, label, active]) => `<a href="${href(route)}" ${active ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
     <div class="site-actions">${anchor('Tạo dự án', member ? href('/projects', { create: 1 }) : login('/projects?create=1'))}
-    ${member ? anchor('Phiên khách', '/') : anchor('Đăng nhập', login(), true)}</div>
+    ${member ? anchor('Phiên khách', '/') : anchor('Đăng nhập', login(), true)}<button class="site-btn theme-control" id="site-theme" type="button" aria-label="Đổi giao diện sáng tối"></button></div>
   </div></header>`;
 }
 function footer() {
@@ -80,9 +80,9 @@ function home() {
       <div class="site-actions">${anchor('Xem sự kiện', href(eventUrl))}${anchor('Vào Pool', href(poolPath), true)}</div></article>
   </div></section><main class="site-wrap site-main" id="catalogue">
     <div class="site-heading"><h2>Khám phá cuộc thi</h2><p>Tìm theo tên, thể loại, đối tượng hoặc trạng thái đăng ký.</p></div>
-    <form class="site-filters" id="contest-filters"><label class="filter-search">Tìm cuộc thi<input name="search" type="search" value="${esc(query.get('q') ?? '')}" placeholder="Tên cuộc thi hoặc đơn vị tổ chức"></label>
+    <div class="site-main-grid competition-layout"><form class="site-filters" id="contest-filters"><label class="filter-search">Tìm cuộc thi<input name="search" type="search" value="${esc(query.get('q') ?? '')}" placeholder="Tên hoặc đơn vị tổ chức"></label>
     ${filterOptions(contests, competitionFilters)}<button class="site-btn" type="reset">Xóa bộ lọc</button></form>
-    <div class="site-main-grid"><section id="contest-results" aria-label="Danh sách cuộc thi"></section>
+    <section id="contest-results" aria-label="Danh sách cuộc thi"></section>
     <aside><div class="site-card sidebar-card"><h2>Đáng chú ý</h2><ul class="event-links">
       ${[contests[0], contests[2], contests[4]].map(c => `<li><a href="${href('/c/' + c.slug)}">${esc(c.title)}<small>${date(c.closes)} · ${statuses(c.status)}</small></a></li>`).join('')}</ul></div>
     <div class="site-card sidebar-card"><h2>Đề xuất cuộc thi</h2><p>Gửi tên và liên kết để bổ sung vào danh sách đề xuất local.</p>${button('Đề xuất', 'suggest')}</div>
@@ -243,6 +243,7 @@ function render() {
   };
   const selected = event ? eventPage(event) : project ? projectPage(project) : (Object.hasOwn(renderPage, path) ? renderPage[path]() : missing());
   root.innerHTML = nav() + selected + footer();
+  setupThemeControl(root.querySelector('#site-theme'));
   renderContestList();
   renderProjectList();
 }

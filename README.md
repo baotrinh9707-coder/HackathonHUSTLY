@@ -55,6 +55,8 @@ Chọn **Find teammates / Tìm đồng đội** cạnh tên cuộc thi trong Poo
 
 ### Đọc CV bằng Gemini
 
+Với PDF có lớp văn bản, chọn **Đọc PDF trên máy** để điền bản nháp từ tên, giới thiệu, kỹ năng và các mục kinh nghiệm hoặc dự án nhận diện được. Cách này hỗ trợ PDF tối đa 15 trang, 5 MB và xử lý trên server local. Khi chọn Gemini mà dịch vụ báo quá tải hoặc giới hạn, web sẽ thử đọc lớp văn bản PDF. Nguồn bản nháp hiển thị phía trên biểu mẫu.
+
 Tạo tệp `.env` bên cạnh `server.mjs` và điền khóa Gemini của bạn trên máy chạy server.
 
 ~~~dotenv

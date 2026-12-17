@@ -28,14 +28,18 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
           <input type="file" id="cv-file" aria-label="Chọn tệp CV" accept=".pdf,.docx,.png,.jpg,.jpeg,.json">
         </label>
         <p id="selected-file" class="file-name"></p>
-        <button type="button" class="button primary" id="parse-file" disabled>${draw('sparkles')} Đọc bằng Gemini</button>
-        <p class="hint">${geminiEnabled ? 'Khi bấm đọc, tệp được gửi tới Google Gemini để trích xuất nội dung.' : 'Để đọc tài liệu hoặc ảnh, thêm GEMINI_API_KEY vào tệp .env của server rồi tải lại trang. Bạn cũng có thể nhập tay hoặc dùng CV mẫu.'}</p>
+        <div class="import-actions">
+          <button type="button" class="button primary" id="parse-local" hidden>${draw('file-text')} Đọc PDF trên máy</button>
+          <button type="button" class="button primary" id="parse-file" disabled>Đọc bằng Gemini</button>
+        </div>
+        <p class="hint">Đọc trên máy dùng lớp văn bản trong PDF. ${geminiEnabled ? 'Khi chọn Đọc bằng Gemini, ứng dụng gửi tệp đến Google.' : 'Bật GEMINI_API_KEY trong .env để đọc ảnh scan hoặc DOCX bằng Gemini.'}</p>
         <div class="sample-line"><button type="button" class="button" id="sample-cv">Dùng CV mẫu</button><a href="/sample-cv.json" download="cv-mau.json">Tải JSON mẫu</a></div>
         <p class="inline-feedback" id="read-feedback" role="status"></p>
       </section>
       <form class="pane cv-form">
         <fieldset class="form-fields">
           <h3>Hồ sơ để ghép đội</h3>
+          <p id="draft-source" class="draft-source"></p>
           <div class="field-pair">
             <label>Tên hiển thị<input name="name" maxlength="100" required autocomplete="off"></label>
             <label>Vai trò<input name="headline" maxlength="160" placeholder="Ví dụ: Frontend developer"></label>
@@ -68,10 +72,18 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
   const saveNote = find('#save-feedback');
   const fileInput = find('#cv-file');
   const readButton = find('#parse-file');
+  const localButton = find('#parse-local');
+  const draftSource = find('#draft-source');
   const sampleButton = find('#sample-cv');
   const preview = find('#json-preview');
   let file = null;
   let busy = false;
+  let source = me ? 'Hồ sơ đã lưu' : 'Bản nháp nhập tay';
+
+  function showDraft(note = '', warning = false) {
+    draftSource.textContent = note ? source + ' · ' + note : source;
+    draftSource.classList.toggle('warning', warning);
+  }
 
   function populate(cv) {
     for (const name of ['name', 'headline', 'summary']) fields[name].value = cv[name];
@@ -112,6 +124,9 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
     fileInput.disabled = sampleButton.disabled = find('.form-fields').disabled = busy;
     readButton.disabled = busy || !file || (!jsonFile() && !geminiEnabled);
     readButton.textContent = jsonFile() ? 'Nhập tệp JSON' : 'Đọc bằng Gemini';
+    localButton.hidden = fileType() !== 'application/pdf';
+    localButton.disabled = busy;
+    readButton.classList.toggle('primary', localButton.hidden);
     fields.email.required = fields.listed.checked;
     find('#add-entry').disabled = entries.children.length >= 24;
   }
@@ -124,32 +139,43 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
       file = null;
     }
     find('#selected-file').textContent = file ? file.name : '';
+    showDraft(file ? 'Đã chọn ' + file.name + '. Hãy bấm đọc để cập nhật bản nháp.' : '');
     syncControls();
   }
 
-  async function importCv(sample) {
+  async function importCv(mode) {
+    const sample = mode === 'sample';
     if (busy || (!sample && !file)) return;
     busy = true;
     syncControls();
     readNote.textContent = sample ? 'Đang mở CV mẫu…' : 'Đang đọc CV…';
+    showDraft('Đang đọc dữ liệu mới…');
     try {
       let cv;
+      let usedLocal = false;
+      let fallback = false;
       if (!sample && jsonFile()) {
         try { cv = JSON.parse(await file.text()); }
         catch { throw new Error('Tệp JSON không hợp lệ. Bạn có thể tải JSON mẫu để xem định dạng.'); }
       } else {
-        const response = sample ? await fetch('/sample-cv.json') : await fetch('/api/people/parse', {
+        const route = mode === 'local' ? '/api/people/parse-local' : '/api/people/parse';
+        const response = sample ? await fetch('/sample-cv.json') : await fetch(route, {
           method: 'POST', headers: { 'Content-Type': fileType() }, body: file,
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Chưa đọc được CV.');
         cv = sample ? data : data.cv;
+        usedLocal = data.source === 'local';
+        fallback = Boolean(data.fallback);
       }
       populate(normalizeCv(cv));
+      source = sample ? 'CV mẫu' : 'Đã nhập từ ' + file.name + (usedLocal ? ' · Đọc trên máy' : '');
+      showDraft(fallback ? 'Gemini đang bận, đã dùng lớp văn bản PDF.' : '');
       saveNote.textContent = '';
-      readNote.textContent = 'Đã điền bản nháp. Hãy kiểm tra kỹ năng và các mốc thời gian trước khi lưu.';
+      readNote.textContent = 'Đã điền bản nháp. Hãy đối chiếu các mục với CV trước khi lưu.';
     } catch (error) {
       readNote.textContent = error.message;
+      showDraft(sample ? 'Chưa mở được CV mẫu.' : 'Chưa nhập được ' + file.name + '. Nội dung hiện tại là bản nháp trước đó.', true);
     } finally {
       busy = false;
       syncControls();
@@ -157,6 +183,7 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
   }
 
   populate(me?.cv ?? blankCv);
+  showDraft();
   fields.listed.checked = me?.listed ?? false;
   fields.registered.checked = me?.registered ?? false;
   fields.email.value = me?.email ?? '';
@@ -170,8 +197,9 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
     dropzone.classList.remove('dragging');
     selectFile(event.dataTransfer.files[0]);
   };
-  readButton.onclick = () => importCv(false);
-  sampleButton.onclick = () => importCv(true);
+  readButton.onclick = () => importCv('gemini');
+  localButton.onclick = () => importCv('local');
+  sampleButton.onclick = () => importCv('sample');
   find('#add-entry').onclick = () => {
     entries.insertAdjacentHTML('beforeend', experienceRow(blankEntry));
     entries.lastElementChild.elements.title.focus();

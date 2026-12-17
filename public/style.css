@@ -24,6 +24,13 @@
   --pill-ink: oklch(.155 0 0);
   --success: oklch(.75 .11 145);
   --blue: oklch(.79 .10 250);
+  --workspace-fill: color-mix(in srgb,var(--surface) 91%,var(--accent));
+  --workspace-hover: color-mix(in srgb,var(--surface-2) 88%,var(--accent));
+  --workspace-banner: #281c23;
+  --workspace-feature: #39262b;
+  --workspace-banner-ink: #fff3ed;
+  --workspace-banner-dim: #e3cac3;
+  --accent-hover: color-mix(in srgb,var(--accent) 87%,var(--ink));
   background: var(--bg);
   color: var(--ink);
 }

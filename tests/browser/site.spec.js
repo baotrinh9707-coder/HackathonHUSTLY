@@ -83,3 +83,17 @@ test('the catalogue has usable navigation on a narrow screen', async ({ page }) 
   await expect(page.getByRole('status')).toHaveText('Đã lưu đề xuất trên trình duyệt.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
+
+test('theme preference carries from the catalogue to Pool and the CV workspace', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Đổi giao diện sáng tối' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('link', { name: 'Vào Pool', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('link', { name: 'Find teammates' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Đổi giao diện sáng tối' }).click();
+  await page.getByRole('link', { name: 'CV của tôi', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
