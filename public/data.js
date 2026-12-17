@@ -6,6 +6,7 @@ export const eventUrl = '/c/6Egf9ne6yu';
 export function sitePath(path, { member = false, ...query } = {}) {
   const search = new URLSearchParams(query);
   if (member) search.set('member', '1');
+  if (member && typeof location !== 'undefined' && new URLSearchParams(location.search).get('admin') === '1') search.set('admin', '1');
   return search.size ? path + '?' + search.toString() : path;
 }
 

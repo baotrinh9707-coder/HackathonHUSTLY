@@ -7,7 +7,7 @@ import * as lucide from 'lucide';
 import {normalizeDraft,questions,reviewSample,validateReview} from './public/checklist.js';
 import { uploadLimit, acceptedFiles } from './public/cv.js';
 import { poolPath as pool } from './public/data.js';
-import { extractCv } from './lib/cv-reader.js';
+import { extractBrief, extractCv } from './lib/cv-reader.js';
 import { createPeopleStore, ownerKey, PeopleError } from './lib/people-store.js';
 
 async function readLocalEnv() {
@@ -18,9 +18,12 @@ async function readLocalEnv() {
 const root=fileURLToPath(new URL('./public/',import.meta.url));
 const assetsRoot=resolve(root);
 const sitePages = new Set(['/', '/welcome', '/community', '/projects', '/create-project', '/your-activities', '/your-competition', '/auth/login']);
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
+sitePages.add('/create-competition');
+sitePages.add('/settings/notifications');
+const types={'.svg':'image/svg+xml','.webp':'image/webp','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
 const names=['alarm-clock','at-sign','bell','book-open','check','chevron-left','chevron-right','circle-help','external-link','facebook','folder-kanban','heart','info','instagram','layout-grid','list-filter','message-circle','message-square','messages-square','moon','pencil','search','settings','sparkles','sun','trophy','triangle-alert','x'];
 names.push('users','arrow-up-right','arrow-left','file-text','file-up','layers','mail','plus','trash-2','rotate-ccw','download','compass','link-2','refresh-cw');
+names.push('user','log-out','chevron-down','bookmark','eye','share-2','calendar-days','map-pin','flame','clock-3','folder-plus','menu','graduation-cap','camera','briefcase-business','image','sliders-horizontal','globe','arrow-right','clipboard','shield-check');
 const icons=Object.fromEntries(names.map(name=>[name,lucide[name.split('-').map(p=>p[0].toUpperCase()+p.slice(1)).join('')]]));
 const startupEnv = await readLocalEnv();
 const model=process.env.OPENAI_MODEL ?? startupEnv.OPENAI_MODEL;
@@ -115,17 +118,20 @@ async function handlePeople(req, res, path) {
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed' });
     const type = req.headers['content-type']?.split(';')[0].trim().toLowerCase();
-    if (path === '/api/people/parse') {
-      if (!acceptedFiles.includes(type)) throw new PeopleError(415, 'Chọn CV dạng PDF, DOCX, PNG hoặc JPEG.');
-      if (activeCvReads >= 2) throw new PeopleError(429, 'Đang đọc CV khác. Hãy thử lại sau.');
+    if (path === '/api/people/parse' || path === '/api/competitions/parse') {
+      if (!acceptedFiles.includes(type)) throw new PeopleError(415, 'Chọn tệp dạng PDF, DOCX, PNG hoặc JPEG.');
+      if (activeCvReads >= 2) throw new PeopleError(429, 'Đang đọc tệp khác. Hãy thử lại sau.');
       const client = new AbortController();
       const onClose = () => client.abort();
       res.once('close', onClose);
       activeCvReads++;
       try {
         const bytes = await readBody(req, uploadLimit);
-        const cv = await extractCv(bytes, type, { ...gemini, clientSignal: client.signal });
-        if (!res.destroyed) return json(res, 200, { cv, source: 'gemini' });
+        const options = { ...gemini, clientSignal: client.signal };
+        const result = path === '/api/people/parse'
+          ? { cv: await extractCv(bytes, type, options) }
+          : { brief: await extractBrief(bytes, type, options) };
+        if (!res.destroyed) return json(res, 200, { ...result, source: 'gemini' });
       } finally {
         res.off('close', onClose);
         activeCvReads--;
@@ -140,6 +146,7 @@ async function handlePeople(req, res, path) {
     return json(res, 200, { ...peopleStore.view(owner), geminiEnabled: Boolean(gemini.key) });
   } catch (error) {
     if (res.destroyed) return;
+    if (error instanceof PeopleError && Number.isSafeInteger(error.retryAfter)) res.setHeader('Retry-After', String(error.retryAfter));
     return json(res, error instanceof PeopleError ? error.status : 500,
       { error: error instanceof PeopleError ? error.message : 'Chưa lưu hoặc tải được dữ liệu. Hãy thử lại.' });
   }
@@ -149,7 +156,7 @@ const server=createServer(async(req,res)=>{
   let path;
   try { path=decodeURIComponent(new URL(req.url,'http://localhost').pathname); }
   catch { return json(res,400,{error:'Invalid URL'}); }
-  if (path === '/api/people' || path.startsWith('/api/people/')) return handlePeople(req, res, path);
+  if (path === '/api/people' || path.startsWith('/api/people/') || path === '/api/competitions/parse') return handlePeople(req, res, path);
   if (path==='/api/check-mode'&&req.method==='GET') return json(res,200,{mode:usingAI?'ai':'demo'});
   if (path==='/api/review'&&req.method==='POST') return handleReview(req,res);
   if (!['GET','HEAD'].includes(req.method)) return json(res,405,{error:'Method not allowed'});
@@ -159,7 +166,7 @@ const server=createServer(async(req,res)=>{
   }
   const route = path.replace(/\/$/, '') || '/';
   if (['/demo',pool].includes(route)) path='/index.html';
-  if (sitePages.has(route) || /^\/(?:c|projects?)\/[^/]+$/.test(route)) path='/site.html';
+  if (sitePages.has(route) || /^\/(?:c|projects?|user)\/[^/]+$/.test(route) || /^\/competition\/[^/]+\/(apply|pool)$/.test(route) && route !== pool) path='/site.html';
   if (path === '/people' || path === '/people/') path='/people.html';
   const file=resolve(assetsRoot,'.'+path);
   if (!file.startsWith(assetsRoot+sep) || !types[extname(file)]) return json(res,404,{error:'Not found'});

@@ -33,6 +33,17 @@ Từ trang chủ, chọn **Đăng nhập → Tiếp tục với tài khoản dem
 
 Chế độ thành viên dùng dữ liệu mẫu. Bài đăng, bình luận, lượt thích và trạng thái đã đọc lưu trong trình duyệt bạn đang dùng. Để trở về phiên khách, chọn **Settings → Back to guest view**.
 
+## Tài khoản Admin local
+
+Từ trang chủ, chọn **Đăng nhập → Dùng tài khoản Admin**, hoặc thêm `?member=1&admin=1` vào địa chỉ trang. [Mở Hoạt động của Admin](http://127.0.0.1:4173/your-activities?member=1&admin=1)
+
+- **Đăng cuộc thi** (trong menu) mở biểu mẫu hai bước: thông tin cuộc thi, vòng thi, đơn vị tổ chức, rồi câu hỏi dành cho đội thi. Thẻ xem trước cập nhật theo nội dung đang nhập. Bản nháp được lưu lại, và khi rời trang giữa chừng web sẽ hỏi xác nhận.
+- **Hoạt động → Cuộc thi đã tổ chức** liệt kê cuộc thi Admin đã đăng. **Quản lý** mở lại biểu mẫu để sửa, còn **Đơn đăng ký (n)** hiển thị tên đội, câu trả lời và thành viên của từng đơn.
+- Khi tài khoản thường (`?member=1`) mở cuộc thi vừa đăng và chọn **Đăng ký**, đơn sẽ xuất hiện trong mục Đơn đăng ký của Admin.
+- Hồ sơ cá nhân, CV và tùy chọn giao diện của Admin được lưu riêng, tách khỏi tài khoản thường. **Cài đặt** có tùy chọn bộ lọc mặc định cho trang chủ và cài đặt thông báo.
+
+Mọi thao tác của Admin chỉ chạy trên bản local và lưu trong trình duyệt. Bản này không tạo cuộc thi hay đơn đăng ký thật trên Hustlyspace.
+
 ## Điều hướng toàn site
 
 - **Cuộc thi** có tìm kiếm, lọc, phân trang và đề xuất cuộc thi. Trang HACK@HUSTLY có tổng quan, vòng thi, giải thưởng, ban tổ chức, cập nhật, sao chép liên kết và lối vào Pool.

@@ -81,6 +81,8 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
   let file = null;
   let busy = false;
   let pendingRead = null;
+  let retryAt = 0;
+  let retryTimer = null;
   let source = me ? 'Hồ sơ đã lưu' : 'Bản nháp nhập tay';
 
   function showDraft(note = '', warning = false) {
@@ -124,15 +126,23 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
     return file && (fileType() === 'application/json' || /\.json$/i.test(file.name));
   }
   function syncControls() {
-    fileInput.disabled = sampleButton.disabled = find('.form-fields').disabled = busy;
-    readButton.disabled = busy || !file || (!jsonFile() && !geminiEnabled);
+    fileInput.disabled = sampleButton.disabled = busy;
+    find('.form-fields').disabled = busy || retryTimer !== null;
+    readButton.disabled = busy || retryTimer !== null || !file || (!jsonFile() && !geminiEnabled);
     readButton.textContent = jsonFile() ? 'Nhập tệp JSON' : 'Đọc bằng Gemini';
-    cancelButton.hidden = !pendingRead;
+    if (!jsonFile() && retryAt) readButton.textContent = 'Thử lại bằng Gemini';
+    if (retryTimer !== null) readButton.textContent = 'Đang chờ thử lại…';
+    cancelButton.hidden = !pendingRead && retryTimer === null;
     fields.email.required = fields.listed.checked;
     find('#add-entry').disabled = entries.children.length >= 24;
   }
+  function clearRetry() {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
   function selectFile(selected) {
     if (!selected || busy) return;
+    clearRetry();
     file = selected;
     readNote.textContent = '';
     if (file.size === 0 || file.size > uploadLimit || (!jsonFile() && !acceptedFiles.includes(fileType()))) {
@@ -147,8 +157,18 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
   async function importCv(mode) {
     const sample = mode === 'sample';
     if (busy || (!sample && !file)) return;
-    const controller = new AbortController();
+    clearRetry();
     const usesGemini = !sample && !jsonFile();
+    const wait = retryAt - Date.now();
+    if (usesGemini && wait > 0) {
+      retryTimer = setTimeout(() => importCv(mode), wait);
+      readNote.textContent = 'Đã hẹn đọc lại sau ' + Math.ceil(wait / 1000) + ' giây. Bạn có thể hủy hoặc chọn tệp khác.';
+      showDraft('Chờ đọc lại ' + file.name + '…');
+      syncControls();
+      return;
+    }
+    if (usesGemini) retryAt = 0;
+    const controller = new AbortController();
     const fileName = file?.name;
     const timer = setTimeout(() => controller.abort(new DOMException('Đã hết thời gian chờ.', 'TimeoutError')), geminiReadTimeout + 5000);
     pendingRead = controller;
@@ -167,6 +187,11 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
           method: 'POST', headers: { 'Content-Type': fileType() }, body: file, signal: controller.signal,
         });
         const data = await response.json();
+        controller.signal.throwIfAborted();
+        if (usesGemini && [429, 503].includes(response.status)) {
+          const delay = Number(response.headers.get('Retry-After')) * 1000;
+          if (Number.isSafeInteger(delay) && delay > 0 && delay < 2 ** 31) retryAt = Date.now() + delay;
+        }
         if (!response.ok) throw new Error(data.error || 'Chưa đọc được CV.');
         cv = sample ? data : data.cv;
         readSource = data.source;
@@ -209,6 +234,7 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
   };
   readButton.onclick = () => importCv('gemini');
   cancelButton.onclick = () => {
+    clearRetry();
     pendingRead?.abort();
     pendingRead = null;
     busy = false;
@@ -216,6 +242,9 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
     showDraft();
     syncControls();
   };
+  window.addEventListener('hashchange', () => {
+    if (retryTimer !== null && location.hash !== '#cv') cancelButton.click();
+  });
   sampleButton.onclick = () => importCv('sample');
   find('#add-entry').onclick = () => {
     entries.insertAdjacentHTML('beforeend', experienceRow(blankEntry));

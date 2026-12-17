@@ -158,6 +158,39 @@ test('canceling a Gemini read preserves the draft and lets another file be read'
   await expect(name).toHaveValue(sample.name);
 });
 
+test('a delayed Gemini retry is explicit, cancellable and scoped to the selected file', async ({page}) => {
+  await page.clock.install();
+  await page.route('**/api/people', route => route.fulfill({json:{people:[],geminiEnabled:true,me:null}}));
+  const attempts = [];
+  await page.route('**/api/people/parse', route => {
+    attempts.push(route.request().postDataBuffer().toString());
+    if (attempts.length < 3) return route.fulfill({status:503,headers:{'Retry-After':'30'},json:{error:'Gemini 503'}});
+    return route.fulfill({json:{cv:sample,source:'gemini'}});
+  });
+  await page.goto('/people#cv');
+  const upload = id => page.getByLabel('Chọn tệp CV').setInputFiles({name:id+'.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-'+id)});
+  const read = page.locator('#parse-file');
+  await upload('one');
+  await read.click();
+  await expect(read).toHaveText('Thử lại bằng Gemini');
+  await read.click();
+  await expect(read).toBeDisabled();
+  await page.getByRole('button',{name:'Hủy đọc CV'}).click();
+  await page.clock.fastForward(31000);
+  expect(attempts).toEqual(['%PDF-one']);
+  await read.click();
+  await expect(read).toHaveText('Thử lại bằng Gemini');
+  await read.click();
+  await upload('two');
+  await page.clock.fastForward(15000);
+  await read.click();
+  await expect(page.getByText(/Đã hẹn đọc lại/)).toBeVisible();
+  expect(attempts).toHaveLength(2);
+  await page.clock.fastForward(16000);
+  await expect(page.getByLabel('Tên hiển thị')).toHaveValue(sample.name);
+  expect(attempts).toEqual(['%PDF-one','%PDF-one','%PDF-two']);
+});
+
 test('unconfigured OCR and unsupported uploads have explicit API errors', async ({ request }) => {
   const missing = await request.post('/api/people/parse', { headers: { 'Content-Type': 'application/pdf' }, data: Buffer.from('%PDF-sample') });
   expect(missing.status()).toBe(503);

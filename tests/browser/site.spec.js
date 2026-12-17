@@ -1,16 +1,26 @@
 import { test, expect } from '@playwright/test';
 import { eventUrl, poolPath } from '../../public/data.js';
 
+test.beforeEach(async ({page}) => {
+  await page.addInitScript(() => {
+    for (const key of ['site-preferences','site-preferences-admin']) {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({language:'vi'}));
+    }
+  });
+});
+
 test('discover competitions, open HACK@HUSTLY and return from Pool to the local homepage', async ({ page, baseURL }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Tìm thử thách tiếp theo của bạn.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Khám phá cuộc thi' })).toBeVisible();
   await page.getByRole('button', { name: 'Trang 2' }).click();
-  await expect(page.getByRole('heading', { name: 'Open Data Weekend' })).toBeVisible();
-  await page.getByLabel('Trạng thái', { exact: true }).selectOption('Ongoing');
-  await expect(page.getByRole('region', { name: 'Danh sách cuộc thi' })).toContainText('1 cuộc thi');
+  await expect(page.getByRole('heading', { name: 'The Diamond Challenge 2026–2027' })).toBeVisible();
+  await page.getByRole('button', {name:'Bộ lọc', exact:true}).click();
+  await page.getByRole('checkbox', {name:/Đang diễn ra/}).check();
+  await expect(page.locator('#result-count')).toHaveText('1 cuộc thi');
   await page.getByRole('searchbox', { name: 'Tìm cuộc thi' }).fill('unmatched result');
   await expect(page.getByText('Không có cuộc thi phù hợp.')).toBeVisible();
   await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
+  await page.getByRole('searchbox', {name:'Tìm cuộc thi'}).fill('HACK@HUSTLY');
   await page.getByRole('link', { name: 'Xem sự kiện', exact: true }).click();
   await expect(page).toHaveURL(baseURL + eventUrl);
   await page.getByRole('button', { name: 'Giải thưởng' }).click();
@@ -32,6 +42,7 @@ test('local login returns to the originating Pool tab and rejects an off-site ta
   await expect(page).toHaveURL(baseURL + poolPath + '?tab=discussion&prototype=1&member=1');
   await expect(page.getByRole('button', { name: 'New topic' })).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button',{name:'Mở menu'}).click();
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('link', { name: 'Hoạt động' }).click();
   await page.getByRole('link', { name: 'Mở My Team' }).click();
   await expect(page.getByRole('heading', { name: 'Team workspace' })).toBeVisible();
@@ -47,6 +58,7 @@ test('create and follow a local project after signing in, and find it from Activ
   const editor = page.getByRole('dialog', { name: 'Tạo dự án' });
   await editor.getByLabel('Tên dự án').fill('Thư viện cộng đồng');
   await editor.getByLabel('Mô tả').fill('Ứng dụng theo dõi việc mượn sách.');
+  await editor.getByRole('button',{name:'Tiếp tục'}).click();
   await editor.getByLabel('Vai trò cần tuyển').fill('Frontend Developer');
   await editor.getByRole('button', { name: 'Lưu trong bản demo' }).click();
   await expect(page.getByRole('heading', { name: 'Thư viện cộng đồng' })).toBeVisible();
@@ -61,10 +73,12 @@ test('create and follow a local project after signing in, and find it from Activ
   await page.getByRole('link', { name: 'Study Circle', exact: true }).click();
   await page.getByRole('button', { name: 'Ứng tuyển', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Rút đơn demo' })).toBeVisible();
+  await page.getByRole('button',{name:'Mở menu'}).click();
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('link', { name: 'Hoạt động' }).click();
   await page.getByRole('button', { name: 'Dự án', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Thư viện cộng đồng' })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('link', { name: 'Tìm đồng đội' }).click();
+  await page.getByLabel('Tài khoản',{exact:true}).click();
+  await page.getByRole('link', { name: 'Tìm đồng đội', exact:true }).click();
   await expect(page.getByRole('button', { name: 'Chưa đăng ký', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'CV của tôi', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Đọc bằng Gemini' })).toBeVisible();
@@ -89,6 +103,7 @@ test('theme preference carries from the catalogue to Pool and the CV workspace',
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('button', { name: 'Đổi giao diện sáng tối' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('searchbox',{name:'Tìm cuộc thi'}).fill('HACK@HUSTLY');
   await page.getByRole('link', { name: 'Vào Pool', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('link', { name: 'Find teammates' }).click();

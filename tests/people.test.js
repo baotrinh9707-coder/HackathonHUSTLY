@@ -4,7 +4,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkedDate, compareCvs, cvLimits, docxType, formatDate, normalizeCv, parseDate, uploadLimit } from '../public/cv.js';
-import { extractCv, geminiCvSchema, geminiModels, validateUpload } from '../lib/cv-reader.js';
+import { extractBrief, extractCv, geminiCvSchema, geminiModels, validateUpload } from '../lib/cv-reader.js';
 import { createPeopleStore } from '../lib/people-store.js';
 
 const sample = JSON.parse(readFileSync(new URL('../public/sample-cv.json', import.meta.url), 'utf8'));
@@ -120,6 +120,17 @@ test('Gemini ongoing entries with an end date and minor date quirks are normaliz
   assert.equal(cv.experience[1].end, null);
 });
 
+test('competition autofill uses its own schema and ignores invalid contacts and dates', async () => {
+  const fetchImpl = async (_,options) => {
+    const {schema} = JSON.parse(options.body).response_format;
+    assert.ok(schema.required.includes('host'));
+    assert.ok(!schema.required.includes('technicalSkills'));
+    const fields = Object.fromEntries(schema.required.map(key => [key,'']));
+    return geminiReply({...fields,title:'Campus Sprint',start:'2027-01-01',end:'January',contact:'invalid'});
+  };
+  assert.deepEqual(await extractBrief(pdf, 'application/pdf', {key:'test-only',fetchImpl}), {title:'Campus Sprint',start:'2027-01-01'});
+});
+
 test('Gemini retries overload twice and keeps the same request until it succeeds', async () => {
   const requests = [];
   const fetchImpl = async (_, options) => {
@@ -161,7 +172,7 @@ test('Gemini stops after repeated overload and skips retries that exceed its dea
     return new Response(null, { status: 429, headers: { 'Retry-After': '120' } });
   };
   await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl: busy }), {
-    status: 429, message: /sau 120 giây/,
+    status: 429, message: /sau 120 giây/, retryAfter: 120,
   });
   assert.equal(attempts, geminiModels.length);
 });

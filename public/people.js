@@ -26,6 +26,13 @@ const tab = validTabs.includes(entry.get('tab')) ? entry.get('tab') : (member ? 
 const poolQuery = {tab, member};
 if (entry.get('prototype') === '1') poolQuery.prototype = '1';
 find('#pool-back').href = sitePath(poolPath, poolQuery);
+const home = document.createElement('a');
+home.className = 'back-link';
+home.href = sitePath('/', { member });
+home.innerHTML = draw('compass') + ' Trang chủ';
+find('#people-theme').before(home);
+home.style.marginLeft = 'auto';
+home.style.marginRight = '12px';
 for (const icon of document.querySelectorAll('[data-icon]')) icon.innerHTML = draw(icon.dataset.icon);
 setupThemeControl(find('#people-theme'));
 
@@ -190,6 +197,7 @@ function showProfile(id) {
 
 async function api(path = '', body) {
   const options = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  if (member && entry.get('admin') === '1') options.headers = { ...options.headers, 'X-Demo-Role': 'admin' };
   let response;
   try { response = await fetch('/api/people' + path, options); }
   catch { throw new Error('Không kết nối được server local. Hãy thử lại.'); }

@@ -1,21 +1,37 @@
 import { announcements, briefUrl, eventUrl, poolPath, rounds, sitePath } from './data.js';
-import { contests, projects } from './site-data.js';
+import { contests as catalogue, projects } from './site-data.js';
 import { draw, escape as esc, read, save, setupThemeControl } from './ui.js';
 import { fold } from './cv.js';
+
+import { admin, member, href, scoped, prefs, lang, localProfile, profilePath, avatar, picture, storeChecked, myProjects, ownedEvents, storedEvents, showPreferences } from './session.js';
+import { home, renderContestList, eventCard, art, filterLabel } from './discovery.js';
+import { mountProfile } from './profile.js';
+import { mountOrganizer, mountApplication, registrationLink } from './organizer.js';
+const contests = [...storedEvents(), ...catalogue];
+const scopeRoot = document.body;
+scopeRoot.dataset.accent = prefs.accent || 'white';
+scopeRoot.dataset.background = prefs.background || 'default';
+scopeRoot.dataset.size = prefs.size || 'normal';
+for (const setting of ['compact', 'hideTags', 'reduceMotion']) scopeRoot.classList.toggle(setting, Boolean(prefs[setting]));
+document.documentElement.lang = prefs.language || 'vi';
 
 const root = document.querySelector('#site');
 const dialog = document.querySelector('#site-dialog');
 const url = new URL(location.href);
 const path = url.pathname.replace(/\/$/, '') || '/';
 const query = url.searchParams;
-const member = query.get('member') === '1';
-const href = (route, params = {}) => sitePath(route, { member, ...params });
+scopeRoot.classList.toggle('home-page', path === '/');
+scopeRoot.classList.toggle('profile-page', path.startsWith('/user/'));
+scopeRoot.classList.toggle('editor-page', path === '/create-competition' && member);
 const login = (next = path + url.search) => sitePath('/auth/login', { next });
 const go = (route, params) => location.assign(href(route, params));
-const allProjects = () => [...read('site-projects', []), ...projects];
-const activity = () => read('site-activity', { saved: [], following: [], applied: [], suggestions: [] });
+const allProjects = () => {
+  const others = read(admin ? 'site-projects' : 'site-projects-admin', []);
+  const own = member ? myProjects() : myProjects().filter(p => p.privacy !== 'private');
+  return [...own, ...others.filter(p => p.privacy !== 'private'), ...projects];
+};
+const activity = () => read(scoped('site-activity'), { saved: [], following: [], applied: [], suggestions: [] });
 const state = { contestPage: 1, eventTab: 'Overview', activityTab: 'Cuộc thi', projectLayout: 'grid', projectTab: 'Chi tiết' };
-const date = value => value.split('-').reverse().join('/');
 const statusLabel = { Open: 'Đang mở', Ongoing: 'Đang diễn ra', Upcoming: 'Sắp mở', Completed: 'Đã kết thúc', Active: 'Đang thực hiện', Closed: 'Đã đóng' };
 const statuses = value => statusLabel[value] ?? value;
 const projectRoute = id => '/projects/' + id;
@@ -27,17 +43,42 @@ function button(label, action, value = '', primary = false) {
   return `<button type="button" class="site-btn${primary ? ' primary' : ''}" data-action="${action}" data-value="${esc(value)}">${esc(label)}</button>`;
 }
 function nav() {
-  const items = [['/', 'Cuộc thi', path === '/' || path.startsWith('/c/')], ['/projects', 'Dự án', path.startsWith('/projects')],
-    ['/people', 'Tìm đồng đội'], ['/your-activities', 'Hoạt động', path.startsWith('/your-')]];
+  const items = [['/', lang('Cuộc thi','Home'), path === '/' || path.startsWith('/c/')], ['/projects', lang('Dự án','Projects'), path.startsWith('/projects')],
+    ['/your-activities', lang('Hoạt động','Your Activities'), path.startsWith('/your-')]];
+  const profile = localProfile();
+  const post = member ? href('/create-competition') : login('/create-competition');
+  const project = member ? href('/projects', { create: 1 }) : login('/projects?create=1');
+  const account = `<details class="nav-dropdown"><summary class="nav-avatar" aria-label="${lang('Tài khoản','Account')}">${admin && !profile.avatar ? '<img src="/assets/discovery/user-default.jpg" alt="">' : avatar(profile)}</summary>
+    <div class="nav-menu"><strong>${esc(profile.name)}<small>${admin ? 'Admin' : lang('Thành viên','Member')}</small></strong>
+      <a href="${href(profilePath)}">${draw('user')} ${lang('Hồ sơ cá nhân','Account')}</a>
+      <a href="${href('/people')}">${draw('users')} ${lang('Tìm đồng đội','Find teammates')}</a>
+      <a href="${href('/people')}#cv">${draw('file-text')} ${lang('CV của tôi','My CV')}</a>
+      <button data-action="settings">${draw('settings')} ${lang('Cài đặt','Settings')}</button>
+      <a href="/auth/login?next=%2F">${draw('refresh-cw')} ${lang('Đổi tài khoản','Switch account')}</a>
+      <a href="/">${draw('log-out')} ${lang('Đăng xuất','Log out')}</a></div></details>`;
+  const quiet = prefs.quiet && (new Date().getHours() >= 22 || new Date().getHours() < 7);
+  const updates = contests.filter(c => c.status === 'Open' && activity().saved.includes(c.slug) &&
+    Date.parse(c.closes + 'T23:59:59') >= Date.now() && Date.parse(c.closes + 'T23:59:59') - Date.now() <= Number(prefs.reminder || 3) * 86400000);
+  const bell = `<details class="nav-dropdown"><summary class="round-action" aria-label="${lang('Thông báo','Notifications')}">${draw('bell')}${prefs.mute || quiet || admin ? '' : '<small class="notice-badge">'+(updates.length+announcements.length)+'</small>'}</summary>
+    <div class="nav-menu"><strong>${lang('Thông báo','Notifications')}</strong>
+      ${prefs.mute || quiet ? '<p>Đang tạm dừng thông báo.</p>' : updates.map(c=>`<a href="${href('/c/' + c.slug)}">Sắp hết hạn · ${esc(c.title)}</a>`).join('') +
+        `<a href="${href(poolPath,{tab:'announcements'})}">${draw('trophy')} HACK@HUSTLY · Build Phase</a>`}
+      <button data-action="notifications">${draw('settings')} ${lang('Cài đặt thông báo','Notification settings')}</button></div></details>`;
   return `<header class="site-nav"><div class="site-wrap nav-inner">
-    <a class="site-brand" href="${href('/')}"><span>h</span> hustlyspace <small>LOCAL</small></a>
+    <a class="site-brand" href="${href('/')}"><img src="/assets/discovery/logo.svg" alt="hustly Space"></a>
     <nav aria-label="Điều hướng chính">${items.map(([route, label, active]) => `<a href="${href(route)}" ${active ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-    <div class="site-actions">${anchor('Tạo dự án', member ? href('/projects', { create: 1 }) : login('/projects?create=1'))}
-    ${member ? anchor('Phiên khách', '/') : anchor('Đăng nhập', login(), true)}<button class="site-btn theme-control" id="site-theme" type="button" aria-label="Đổi giao diện sáng tối"></button></div>
+    <div class="site-actions nav-tools"><div class="nav-create">
+      <a class="site-btn" href="${post}">${draw('trophy')} ${lang('Đăng cuộc thi','Post a competition')}</a>
+      <a class="site-btn primary" href="${project}">${draw('folder-plus')} ${lang('Tạo dự án','Create Project')}</a></div>
+      ${member ? bell : ''}
+      <button class="round-action" id="site-theme" type="button" aria-label="Đổi giao diện sáng tối"></button>
+      <button class="round-action" data-action="language" aria-label="Change language / Đổi ngôn ngữ">${lang('VI','EN')}</button>
+      ${member ? account : anchor(lang('Đăng nhập','Login'), login(), true)}
+      <button class="nav-toggle" data-action="menu" aria-label="${lang('Mở menu','Open navigation menu')}" aria-expanded="false">${draw('menu')}</button></div>
   </div></header>`;
 }
 function footer() {
-  return `<footer class="site-footer"><div class="site-wrap"><a class="site-brand" href="${href('/')}"><span>h</span> hustlyspace</a>
+  return `<footer class="site-footer"><div class="site-wrap"><a class="site-brand" href="${href('/')}"><img src="/assets/discovery/logo.svg" alt="hustly Space"></a>
   <nav aria-label="Liên kết cuối trang"><a href="${href('/welcome')}">Giới thiệu</a><a href="${href('/')}">Cuộc thi</a><a href="${href('/projects')}">Dự án</a>
   <a href="${href('/community')}">Cộng đồng</a><a href="${href('/your-activities')}">Hoạt động</a></nav></div></footer>`;
 }
@@ -47,21 +88,6 @@ function heading(title, subtitle) {
 const badge = value => `<span class="site-status">${esc(statuses(value))}</span>`;
 const empty = text => `<p class="site-empty">${text}</p>`;
 
-function eventCard(item) {
-  return `<article class="site-card contest-card"><div class="site-mark ${item.color}">${item.mark}</div><div>
-    <div class="site-card-meta">${badge(item.status)} <span>${esc(item.type)}</span></div>
-    <h3><a href="${href('/c/' + item.slug)}">${esc(item.title)}</a></h3><p>${esc(item.host)}</p>
-    <ul class="site-meta"><li>${draw('alarm-clock')} ${date(item.closes)}</li><li>${item.place}</li><li>Đội ${item.team}</li></ul>
-  </div></article>`;
-}
-const competitionFilters = [
-  ['status', 'Trạng thái'], ['type', 'Loại cuộc thi'], ['category', 'Lĩnh vực'], ['hostType', 'Đơn vị tổ chức'], ['audience', 'Đối tượng'],
-];
-const filterLabel = {
-  Organization: 'Doanh nghiệp / Tổ chức', 'Student Organization': 'Tổ chức sinh viên', 'Technology & Engineering': 'Công nghệ & Kỹ thuật',
-  'Business & Economics': 'Kinh doanh & Kinh tế', 'Science & Research': 'Khoa học & Nghiên cứu',
-  'Policy, Law & Society': 'Chính sách & Xã hội', 'University Student': 'Sinh viên', 'High School Student': 'Học sinh', Professional: 'Người đi làm',
-};
 function filterOptions(items, filters) {
   return filters.map(([field, label]) => `<label>${label}<select name="${field}" aria-label="${label}"><option value="">Tất cả</option>
     ${[...new Set(items.map(item => item[field]))].map(value => `<option value="${esc(value)}" ${query.get(field) === value ? 'selected' : ''}>${esc(filterLabel[value] ?? statuses(value))}</option>`).join('')}</select></label>`).join('');
@@ -72,55 +98,28 @@ function matches(items, form, filters, searchable) {
   return items.filter(item => filters.every(([key]) => !filter.get(key) || filter.get(key) === item[key])
     && fold(searchable(item)).includes(search));
 }
-function home() {
-  return `<section class="site-hero"><div class="site-wrap hero-inner">
-    <div><p class="site-eyebrow">CUỘC THI & DỰ ÁN</p><h1>Tìm thử thách<br>tiếp theo của bạn.</h1><p>Tìm cuộc thi phù hợp, khám phá các dự án đang tuyển và kết nối với đồng đội trước khi đăng ký.</p>
-    <a class="site-btn primary" href="#catalogue">Khám phá cuộc thi ${draw('chevron-right')}</a></div>
-    <article class="hero-feature"><span>HACKATHON · HÀ NỘI</span><h2>HACK@HUSTLY</h2><p>Build Phase · Hạn nộp 19/12/2026</p>
-      <div class="site-actions">${anchor('Xem sự kiện', href(eventUrl))}${anchor('Vào Pool', href(poolPath), true)}</div></article>
-  </div></section><main class="site-wrap site-main" id="catalogue">
-    <div class="site-heading"><h2>Khám phá cuộc thi</h2><p>Tìm theo tên, thể loại, đối tượng hoặc trạng thái đăng ký.</p></div>
-    <div class="site-main-grid competition-layout"><form class="site-filters" id="contest-filters"><label class="filter-search">Tìm cuộc thi<input name="search" type="search" value="${esc(query.get('q') ?? '')}" placeholder="Tên hoặc đơn vị tổ chức"></label>
-    ${filterOptions(contests, competitionFilters)}<button class="site-btn" type="reset">Xóa bộ lọc</button></form>
-    <section id="contest-results" aria-label="Danh sách cuộc thi"></section>
-    <aside><div class="site-card sidebar-card"><h2>Đáng chú ý</h2><ul class="event-links">
-      ${[contests[0], contests[2], contests[4]].map(c => `<li><a href="${href('/c/' + c.slug)}">${esc(c.title)}<small>${date(c.closes)} · ${statuses(c.status)}</small></a></li>`).join('')}</ul></div>
-    <div class="site-card sidebar-card"><h2>Đề xuất cuộc thi</h2><p>Gửi tên và liên kết để bổ sung vào danh sách đề xuất local.</p>${button('Đề xuất', 'suggest')}</div>
-    <div class="site-card sidebar-card"><h2>Chuẩn bị đi thi</h2><p>Tìm người có bộ kỹ năng gần với bạn và xem lại hồ sơ trước khi nộp.</p>${anchor('Ghép CV', href('/people') + '#match')}</div></aside></div>
-  </main>`;
-}
-function renderContestList() {
-  const form = root.querySelector('#contest-filters');
-  if (!form) return;
-  const list = matches(contests, form, competitionFilters, row => [row.title, row.host, row.type, row.place].join(' '));
-  const perPage = 5;
-  const total = Math.ceil(list.length / perPage);
-  state.contestPage = Math.max(1, Math.min(total, state.contestPage));
-  const rows = list.slice((state.contestPage - 1) * perPage, state.contestPage * perPage);
-  root.querySelector('#contest-results').innerHTML = `<p class="site-count" aria-live="polite">${list.length} cuộc thi</p>
-    ${rows.length ? '<div class="site-list">' + rows.map(eventCard).join('') + '</div>' : empty('Không có cuộc thi phù hợp.')}
-    ${total > 1 ? `<nav class="site-actions pager" aria-label="Phân trang">${Array.from({ length: total }, (_, i) => button('Trang ' + (i + 1), 'contest-page', i + 1, i + 1 === state.contestPage)).join('')}</nav>` : ''}`;
-}
 function eventPage(event) {
   const featured = event.slug === eventUrl.slice(3);
   const followed = activity().saved.includes(event.slug);
   const tabs = featured ? ['Overview', 'Rounds', 'Prizes', 'Organizers', 'Updates'] : ['Overview', 'Organizers'];
   const labels = { Overview: 'Tổng quan', Rounds: 'Vòng thi', Prizes: 'Giải thưởng', Organizers: 'Ban tổ chức', Updates: 'Cập nhật' };
   const content = {
-    Overview: `<h2>Về cuộc thi</h2><p>${esc(event.summary)}</p>${featured ? `<p>Cuộc thi đã đóng đăng ký. Bạn vẫn có thể theo dõi thông báo, các vòng thi và trao đổi trong Pool.</p>` : ''}`,
+    Overview: `<h2>Về cuộc thi</h2><p>${esc(event.summary)}</p>
+      ${event.rounds?.map(r=>`<h3>${esc(r.name)}</h3><p>${esc(r.start)} ${esc(r.end)}</p><p>${esc(r.description)}</p>`).join('') || ''}
+      ${event.prize ? '<h3>Giải thưởng</h3><p>'+esc(event.prize)+'</p>' : ''}${featured ? `<p>Cuộc thi đã đóng đăng ký. Bạn vẫn có thể theo dõi thông báo, các vòng thi và trao đổi trong Pool.</p>` : ''}`,
     Rounds: `<h2>Lịch các vòng thi</h2><ol class="event-links">${rounds.map(r => `<li><strong>${r.name}</strong><small>${r.dates}</small></li>`).join('')}</ol>${anchor('Vòng thi trong Pool', href(poolPath, { tab: 'rounds' }))}`,
     Prizes: '<h2>Giải thưởng</h2><ul class="event-links"><li>Giải nhất · 2.000.000 đồng</li><li>Giải nhì · 1.000.000 đồng</li><li>Giải ba · 500.000 đồng</li><li>Chứng nhận tham gia dành cho các đội thi.</li></ul>',
-    Organizers: `<h2>Ban tổ chức</h2><p>${esc(event.host)}</p>${featured ? `<a href="${briefUrl}" target="_blank" rel="noopener noreferrer">Đọc booklet ${draw('external-link')}</a>` : ''}`,
+    Organizers: `<h2>Ban tổ chức</h2><p>${esc(event.host)}</p>${event.contact ? '<p>'+esc(event.contact)+'</p>':''}${featured ? `<a href="${briefUrl}" target="_blank" rel="noopener noreferrer">Đọc booklet ${draw('external-link')}</a>` : ''}`,
     Updates: `<h2>Cập nhật cuộc thi</h2><ul class="event-links">${announcements.map(item => `<li><a href="${href(poolPath, { tab: 'announcements' })}">${esc(item.title)}</a><small>${item.date}</small></li>`).join('')}</ul>`,
   };
   return `<main class="site-wrap site-main"><a class="site-back" href="${href('/')}">${draw('arrow-left')} Về danh sách cuộc thi</a>
-    <header class="event-hero"><div class="site-mark ${event.color}">${event.mark}</div><div><div class="site-card-meta">${badge(event.status)} <span>${event.type}</span></div>
+    <header class="event-hero">${art(event)}<div><div class="site-card-meta">${badge(event.status)} <span>${esc(event.type)}</span></div>
     <h1>${esc(event.title)}</h1><p>${esc(event.host)}</p></div></header>
     <nav class="site-tabs" aria-label="Thông tin cuộc thi">${tabs.map(tab => button(labels[tab], 'event-tab', tab, tab === state.eventTab)).join('')}</nav>
     <div class="site-main-grid"><section class="site-card detail-card">${content[state.eventTab]}</section>
-    <aside class="site-card sidebar-card"><h2>${featured ? 'Đã đóng đăng ký' : 'Thông tin đăng ký'}</h2><dl class="site-facts"><dt>Địa điểm</dt><dd>${event.place}</dd>
-    <dt>Lịch thi</dt><dd>${event.duration}</dd><dt>Đội</dt><dd>${event.team}</dd><dt>Đối tượng</dt><dd>${filterLabel[event.audience]}</dd></dl>
-    <div class="site-actions">${featured ? anchor('Vào Pool', href(poolPath), true) : anchor('Tìm đồng đội', href('/people'), true)}
+    <aside class="site-card sidebar-card"><h2>${featured ? 'Đã đóng đăng ký' : 'Thông tin đăng ký'}</h2><dl class="site-facts"><dt>Địa điểm</dt><dd>${esc(event.place)}</dd>
+    <dt>Lịch thi</dt><dd>${esc(event.duration)}</dd><dt>Đội</dt><dd>${esc(event.team)}</dd><dt>Đối tượng</dt><dd>${esc(filterLabel[event.audience] ?? event.audience)}</dd></dl>
+    <div class="site-actions">${registrationLink(event)}
     ${member ? button(followed ? 'Bỏ lưu cuộc thi' : 'Lưu cuộc thi', 'save-event', event.slug) : anchor('Đăng nhập để lưu', login())}
     ${button('Sao chép liên kết', 'copy-link')}</div></aside></div></main>`;
 }
@@ -128,7 +127,7 @@ function eventPage(event) {
 const projectFilters = [['type', 'Loại dự án'], ['recruiting', 'Tuyển thành viên'], ['status', 'Trạng thái'], ['duration', 'Thời lượng']];
 function projectCard(project) {
   const followed = activity().following.includes(project.id);
-  return `<article class="site-card project-card"><div class="project-band ${project.color}">
+  return `<article class="site-card project-card">${project.cover ? '<img class="project-cover" src="'+esc(project.cover)+'" alt="">':''}<div class="project-band ${project.color}">
     <span>${esc(project.type)}</span>${badge(project.status)}</div><div class="project-body">
     <h3><a href="${href(projectRoute(project.id))}">${esc(project.title)}</a></h3>
     <p>${esc(project.host)}</p><p>${esc(project.detail)}</p>
@@ -158,7 +157,7 @@ function renderProjectList() {
 }
 function projectPage(project) {
   const { following, applied } = activity();
-  const own = read('site-projects', []).some(p => p.id === project.id);
+  const own = member && myProjects().some(p => p.id === project.id);
   const comments = read('site-project-comments', {})[project.id] ?? [];
   const panels = {
     'Chi tiết': `<h2>Về dự án</h2><p>${esc(project.detail)}</p>${project.role ? '<h2>Vai trò</h2><p>' + esc(project.role) + '</p>' : ''}`,
@@ -166,7 +165,7 @@ function projectPage(project) {
     'Nhóm': `<h2>Nhóm dự án</h2><p>${esc(project.host)} · ${project.members} thành viên</p>`,
   };
   return `<main class="site-wrap site-main"><a class="site-back" href="${href('/projects')}">${draw('arrow-left')} Về danh sách dự án</a>
-    <header class="event-hero"><div class="site-mark ${project.color}">${esc(project.title.slice(0, 2).toUpperCase())}</div><div>
+    <header class="event-hero">${project.cover ? '<img class="poster" src="'+esc(project.cover)+'" alt="">' : '<div class="site-mark '+project.color+'">'+esc(project.title.slice(0,2).toUpperCase())+'</div>'}<div>
       <div class="site-card-meta">${badge(project.status)} <span>${esc(project.type)}</span></div><h1>${esc(project.title)}</h1><p>${esc(project.host)}</p>
     </div></header><nav class="site-tabs" aria-label="Thông tin dự án">${Object.keys(panels).map(label => button(label, 'project-tab', label, state.projectTab === label)).join('')}</nav>
     <div class="site-main-grid"><div class="site-list"><section class="site-card detail-card">${panels[state.projectTab]}</section>
@@ -183,27 +182,51 @@ function projectPage(project) {
 function activities() {
   if (!member) return authPage(path);
   const { saved, following, applied, suggestions } = activity();
-  const mine = read('site-projects', []);
+  const mine = myProjects();
   const choices = ['Cuộc thi', 'Dự án', 'Đề xuất'];
-  const localEvents = contests.filter(c => saved.includes(c.slug));
-  const related = allProjects().filter(p => following.includes(p.id) || applied.includes(p.id) || mine.some(own => own.id === p.id));
+  const joined = read(scoped('registrations'), {});
+  const rows = (title, entries, card, filters = []) => `<section class="activity-block">
+    <header><h2>${title}</h2>${filters.length ? `<select aria-label="Lọc ${title}" data-activity-filter><option value="">Tất cả</option>
+    ${filters.map(s => `<option value="${s}">${statuses(s)}</option>`).join('')}</select>` : ''}</header>
+    <div class="site-list">${entries.map(entry => `<div data-status="${esc(entry.status)}">${card(entry)}</div>`).join('')}</div>
+    <p class="site-empty" ${entries.length ? 'hidden':''}>Chưa có mục nào phù hợp.</p></section>`;
+  const states = ['Open','Upcoming','Ongoing','Completed'];
+  const hosted = ownedEvents();
+  const applications = [read('registrations',{}),read('registrations-admin',{})];
+  function manage(c) {
+    const entries = applications.map(data=>data[c.slug]).filter(Boolean);
+    return eventCard(c) + '<div class="host-actions">' + anchor(lang('Quản lý','Manage'),href('/create-competition',{edit:c.slug})) +
+      `<details class="received"><summary class="site-btn">${lang('Đơn đăng ký','Applications')} (${entries.length})</summary>
+        ${entries.map(entry=>`<article class="site-card detail-card"><h3>${esc(entry.team)}</h3>
+          <p>${esc(entry.slogan)}</p><p>${entry.people.map(esc).join(' · ')}</p>
+          ${entry.answers.map((answer,i)=>'<b>'+esc((entry.questions || c.questions)[i] || i+1)+'</b><p>'+esc(answer)+'</p>').join('')}
+        </article>`).join('') || empty(lang('Chưa nhận được đơn nào.','No applications yet.'))}</details></div>`;
+  }
   const content = {
-    'Cuộc thi': `<div class="site-card detail-card"><h2>Cuộc thi của tôi</h2><p>Studio Comet · Build Phase</p>${anchor('Mở My Team', href(poolPath, { tab: 'myTeam' }), true)}${anchor('Rà hồ sơ', href('/demo'))}</div>
-      <h2 class="activity-heading">Đã lưu</h2><div class="site-list">${localEvents.map(eventCard).join('') || empty('Bạn chưa lưu cuộc thi nào.')}</div>`,
-    'Dự án': `<div class="project-grid">${related.map(projectCard).join('') || empty('Bạn chưa tạo, theo dõi hoặc ứng tuyển dự án nào.')}</div>`,
+    'Cuộc thi': rows(lang('Cuộc thi đã tham gia',"Competitions You've Joined"),
+      contests.filter(c => joined[c.slug] || (!admin && c.slug === eventUrl.slice(3))), c => c.slug === eventUrl.slice(3)
+        ? `<div class="site-card detail-card"><h3>HACK@HUSTLY</h3><p>Studio Comet · Build Phase</p>${anchor('Mở My Team',href(poolPath,{tab:'myTeam'}),true)}${anchor('Rà hồ sơ',href('/demo'))}</div>`
+        : eventCard(c), states) +
+      (admin || hosted.length ? rows(lang('Cuộc thi đã tổ chức',"Competitions You've Hosted"), hosted, manage, states) : '') +
+      rows('Đã lưu',contests.filter(c => saved.includes(c.slug)), eventCard),
+    'Dự án': rows('Dự án của tôi',mine,projectCard,['Active','Completed']) +
+      rows('Đang ứng tuyển',allProjects().filter(p=>applied.includes(p.id)),projectCard) +
+      rows('Đang theo dõi',allProjects().filter(p=>following.includes(p.id) && !applied.includes(p.id) && !mine.some(own => own.id === p.id)), projectCard),
     'Đề xuất': `<div class="site-list">${suggestions.map(item => `<article class="site-card detail-card"><h3>${esc(item.title)}</h3><p>${esc(item.link)}</p></article>`).join('') || empty('Bạn chưa đề xuất cuộc thi nào.')}</div>`,
   };
-  return `<main class="site-wrap site-main">${heading('Hoạt động của tôi', 'Mở workspace của đội, xem cuộc thi đã lưu, dự án đã theo dõi và đề xuất local.')}
-    <nav class="site-tabs" aria-label="Loại hoạt động">${choices.map(label => button(label, 'activity-tab', label, state.activityTab === label)).join('')}</nav>
+  return `<main class="site-wrap site-main activities">${heading(lang('Hoạt động của tôi','Your Activities'), '')}
+    <nav class="site-tabs" aria-label="Loại hoạt động">${choices.map((label,i) => button(lang(label,['Competitions','Projects','Suggestions'][i]), 'activity-tab', label, state.activityTab === label)).join('')}</nav>
     ${content[state.activityTab]}</main>`;
 }
 
-function localNext(next) {
-  const fallback = '/your-activities?member=1';
+function localNext(next, asAdmin = false) {
+  const fallback = '/your-activities?member=1' + (asAdmin ? '&admin=1' : '');
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return fallback;
   const target = new URL(next, location.origin);
   if (target.origin !== location.origin || target.pathname.startsWith('/auth/')) return fallback;
   target.searchParams.set('member', '1');
+  target.searchParams.delete('admin');
+  if (asAdmin) target.searchParams.set('admin','1');
   return target.pathname + target.search + target.hash;
 }
 function authPage(next = query.get('next')) {
@@ -212,7 +235,7 @@ function authPage(next = query.get('next')) {
   const loginText = mode === 'create' ? 'Tạo phiên thành viên demo' : mode === 'recover' ? 'Khôi phục quyền truy cập' : 'Đăng nhập bản local';
   return `<main class="site-wrap site-main auth-main"><section class="site-card auth-card"><h1>${loginText}</h1>
     ${mode === 'recover' ? `<p>Bạn có thể mở lại phiên demo bất cứ lúc nào. Bản local dùng phiên mẫu nên không cần email đặt lại mật khẩu.</p>` : `<p>Dùng tài khoản mẫu Studio Comet để mở Hoạt động, tạo dự án và vào các mục dành cho thành viên Pool.</p>`}
-    <div class="site-actions">${anchor('Tiếp tục với tài khoản demo', localNext(next), true)}${anchor('Xem với tư cách khách', '/')}</div>
+    <div class="site-actions">${anchor('Tiếp tục với tài khoản demo', localNext(next), true)}${anchor('Dùng tài khoản Admin', localNext(next,true))}${anchor('Xem với tư cách khách', '/')}</div>
     <div class="site-actions auth-small">${mode ? anchor('Về đăng nhập', loginHref()) : anchor('Tạo phiên demo', loginHref('create'))}
       ${mode !== 'recover' ? anchor('Quên mật khẩu?', loginHref('recover')) : ''}</div></section></main>`;
 }
@@ -234,17 +257,39 @@ function missing() {
 }
 
 function render() {
+  if (path === '/create-competition' || path.startsWith('/user/') || path.startsWith('/competition/')) {
+    const requiresLogin = path === '/create-competition' || path.endsWith('/apply');
+    if (requiresLogin && !member) {
+      location.replace(login());
+      return;
+    }
+    root.innerHTML = nav() + '<main class="site-wrap site-main" id="workspace"></main>' + footer();
+    setupThemeControl(root.querySelector('#site-theme'));
+    const workspace = root.querySelector('#workspace');
+    if (path === '/create-competition') mountOrganizer(workspace, query.get('edit'));
+    else if (path.startsWith('/user/')) {
+      const id = path.split('/')[2];
+      if (['admin','member'].includes(id)) mountProfile(workspace, id, dialog, say);
+      else workspace.innerHTML = missing();
+    } else {
+      const item = contests.find(c => (c.id || c.slug) === path.split('/')[2]);
+      if (item) mountApplication(workspace, item, path.endsWith('/pool'));
+      else workspace.innerHTML = missing();
+    }
+    return;
+  }
   const event = contests.find(c => '/c/' + c.slug === path);
   const project = allProjects().find(p => projectRoute(p.id) === path || '/project/' + p.id === path);
   const renderPage = {
-    '/': query.has('c') ? () => eventPage(contests.find(c => c.slug === query.get('c')) ?? contests[0]) : home,
+    '/': query.has('c') ? () => eventPage(contests.find(c => c.slug === query.get('c')) ?? catalogue[0]) : () => home(contests),
+    '/settings/notifications': () => home(contests),
     '/projects': projectsPage, '/create-project': projectsPage,
     '/auth/login': authPage, '/your-activities': activities, '/your-competition': activities, '/welcome': welcome, '/community': community,
   };
   const selected = event ? eventPage(event) : project ? projectPage(project) : (Object.hasOwn(renderPage, path) ? renderPage[path]() : missing());
   root.innerHTML = nav() + selected + footer();
   setupThemeControl(root.querySelector('#site-theme'));
-  renderContestList();
+  renderContestList(contests, state.contestPage);
   renderProjectList();
 }
 
@@ -255,15 +300,42 @@ function openForm(title, fields, formName) {
   dialog.showModal();
 }
 function newProject() {
-  openForm('Tạo dự án', '<label>Tên dự án<input name="title" required maxlength="100"></label><label>Mô tả<textarea name="detail" required maxlength="700" rows="4"></textarea></label>' +
-    '<label>Loại dự án<select name="type"><option>Product</option><option>Community</option><option>Research</option><option>Custom</option></select></label>' +
-    '<label>Thời lượng<select name="duration"><option>1–2 weeks</option><option>1–3 months</option><option>3+ months</option></select></label><label>Vai trò cần tuyển<input name="role" maxlength="90"></label>', 'project');
+  openForm(lang('Tạo dự án','Create Project'),`
+    <div class="form-stack" data-details>
+      <strong>1 / 2 · ${lang('Thông tin dự án','Project details')}</strong>
+      <label>${lang('Tên dự án','Project title')}<input name="title" required pattern=".*\\S.*" maxlength="100"></label>
+      <label>${lang('Mô tả','Description')}<textarea name="detail" required maxlength="700" rows="4"></textarea></label>
+      <label>${lang('Ảnh bìa','Cover image')}<input type="file" name="cover" accept="image/*"></label>
+      <div class="form-grid"><label>${lang('Loại dự án','Project type')}<select name="type"><option>Product</option><option>Community</option><option>Research</option><option>Custom</option></select></label>
+      <label>${lang('Thời lượng','Duration')}<select name="duration"><option>1–2 weeks</option><option>1–3 months</option><option>3+ months</option></select></label></div>
+      <label>${lang('Quyền riêng tư','Visibility')}<select name="privacy"><option value="public">${lang('Công khai','Public')}</option><option value="private">${lang('Riêng tư','Private')}</option></select></label>
+    </div>
+    <div class="form-stack" data-hiring hidden><strong>2 / 2 · ${lang('Tuyển thành viên','Recruiting')}</strong>
+      <label>${lang('Vai trò cần tuyển','Open roles')}<input name="role" maxlength="180" placeholder="Frontend, Design"></label>
+      <p>${lang('Để trống nếu dự án chưa cần người.','Leave blank if you are not recruiting.')}</p>
+      <button type="button" class="site-btn" data-back>${lang('Quay lại','Back')}</button></div><span role="alert"></span>`, 'project');
+  const form = dialog.querySelector('form');
+  function setHiring(open) {
+    form.querySelector('[data-hiring]').hidden = !open;
+    form.querySelector('[data-details]').hidden = open;
+    form.querySelector('[type=submit]').textContent = open ? lang('Lưu trong bản demo','Create project') : lang('Tiếp tục','Next');
+    form.elements[open ? 'role' : 'title'].focus();
+  }
+  form.querySelector('[data-back]').onclick = () => setHiring(false);
+  form.onsubmit = event => {
+    if (!form.querySelector('[data-hiring]').hidden) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!form.elements.detail.value.trim()) return form.elements.detail.focus();
+    setHiring(true);
+  };
+  setHiring(false);
 }
 function say(message) { document.querySelector('.site-toast').textContent = message; }
 function setActivity(key, value, remove = false) {
   const data = activity();
   data[key] = remove ? data[key].filter(entry => entry !== value) : [...new Set([...data[key], value])];
-  save('site-activity', data);
+  save(scoped('site-activity'), data);
 }
 function toggleActivity(key, value, added, removed) {
   const removing = activity()[key].includes(value);
@@ -273,23 +345,72 @@ function toggleActivity(key, value, added, removed) {
 }
 
 function updateResults(event) {
-  if (event.target.closest('#contest-filters')) { state.contestPage = 1; renderContestList(); }
+  if (event.target.form?.id === 'contest-filters') { state.contestPage = 1; renderContestList(contests, state.contestPage); }
   if (event.target.closest('#project-filters')) renderProjectList();
 }
+matchMedia('(min-width:981px)').addEventListener('change', e => {
+  const box = root.querySelector('.filter-box');
+  if (!box) return;
+  box.classList.toggle('expanded', e.matches);
+  box.querySelector('.filters-heading').setAttribute('aria-expanded', String(e.matches));
+  state.contestPage = 1;
+  renderContestList(contests,1);
+});
 document.addEventListener('input', updateResults);
 document.addEventListener('reset', event => {
   if (event.target.id !== 'contest-filters') return;
   event.preventDefault();
-  for (const control of event.target.querySelectorAll('input,select')) control.value = '';
+  for (const control of event.target.elements) {
+    if (control.type === 'checkbox') control.checked = false;
+    else if (control.type === 'search') control.value = '';
+    else if (control.name === 'sort') control.value = 'default';
+  }
   state.contestPage = 1;
-  renderContestList();
+  renderContestList(contests, state.contestPage);
+});
+document.addEventListener('change', event => {
+  if (!event.target.matches('[data-activity-filter]')) return;
+  const panel = event.target.closest('.activity-block');
+  for (const entry of panel.querySelectorAll('[data-status]')) entry.hidden = Boolean(event.target.value && entry.dataset.status !== event.target.value);
+  panel.querySelector('.site-empty').hidden = Boolean(panel.querySelector('[data-status]:not([hidden])'));
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') for (const menu of root.querySelectorAll('.nav-dropdown')) menu.open = false;
 });
 document.addEventListener('click', async event => {
+  for (const menu of root.querySelectorAll('.nav-dropdown')) if (!menu.contains(event.target) || event.target.closest('button')) menu.open = false;
   const trigger = event.target.closest('button[data-action]');
   if (!trigger) return;
   const { action, value } = trigger.dataset;
   const actions = {
-    'contest-page': () => { state.contestPage = Number(value); renderContestList(); },
+    menu: () => {
+      const open = trigger.closest('.site-nav').classList.toggle('open');
+      trigger.setAttribute('aria-expanded', String(open));
+      trigger.setAttribute('aria-label', open ? lang('Đóng menu','Close navigation menu') : lang('Mở menu','Open navigation menu'));
+      trigger.innerHTML = draw(open ? 'x' : 'menu');
+    },
+    language: () => {
+      save(scoped('site-preferences'), { ...prefs, language: lang('en','vi') });
+      location.reload();
+    },
+    settings: () => showPreferences(dialog),
+    notifications: () => showPreferences(dialog,'Notifications'),
+    filters: () => {
+      const expanded = trigger.getAttribute('aria-expanded') !== 'true';
+      trigger.setAttribute('aria-expanded', String(expanded));
+      trigger.closest('.filter-box').classList.toggle('expanded',expanded);
+    },
+    'preview-event': () => {
+      const item = contests.find(c => c.slug === value);
+      if (!item) return;
+      dialog.innerHTML = `<div class="site-dialog-form"><header><h2 id="site-dialog-title">${esc(item.title)}</h2>
+        <button class="site-btn" data-action="close-dialog" aria-label="Đóng">${draw('x')}</button></header>
+        <p>${esc(item.host)} · ${esc(item.place)}</p><p>${esc(item.summary)}</p>
+        <p>${esc(item.duration)} · Đội ${esc(item.team)}</p><div class="site-actions">
+        ${anchor('Trang sự kiện',href('/c/'+item.slug))}${registrationLink(item)}</div></div>`;
+      dialog.showModal();
+    },
+    'contest-page': () => { state.contestPage = Number(value); renderContestList(contests, state.contestPage); document.querySelector(".results-column").scrollIntoView(); },
     'event-tab': () => { state.eventTab = value; render(); },
     'activity-tab': () => { state.activityTab = value; render(); },
     'project-tab': () => { state.projectTab = value; render(); },
@@ -307,16 +428,32 @@ document.addEventListener('click', async event => {
     follow: () => toggleActivity('following', value, 'Đã theo dõi dự án.', 'Đã bỏ theo dõi dự án.'),
     apply: () => { setActivity('applied', value); render(); say('Đã lưu đơn ứng tuyển demo trong Hoạt động.'); },
     withdraw: () => { setActivity('applied', value, true); render(); say('Đã rút đơn ứng tuyển demo.'); },
-    suggest: () => openForm('Đề xuất cuộc thi', '<label>Tên cuộc thi<input name="title" required maxlength="130"></label><label>Liên kết<input name="link" required type="url" maxlength="400" placeholder="https://"></label>', 'suggest'),
+    suggest: () => {
+      const input = document.querySelector('#suggestion');
+      const hint = input?.value.trim();
+      if (hint) {
+        const link = /^https?:\/\//i.test(hint);
+        setActivity('suggestions', {title:hint, link:link ? hint : ''});
+        input.value = '';
+        say(lang('Đã lưu đề xuất trên trình duyệt.', 'Saved your suggestion in this browser.'));
+        return;
+      }
+      openForm(lang('Đề xuất cuộc thi','Suggest a competition'), '<label>'+lang('Tên cuộc thi','Competition name')+'<input name="title" maxlength="130"></label><label>'+lang('Liên kết','Link')+'<input name="link" type="url" maxlength="400" placeholder="https://"></label>', 'suggest');
+    },
     'close-dialog': () => dialog.close(),
   };
   if (Object.hasOwn(actions, action)) await actions[action]();
-  if (!trigger.isConnected && ['event-tab', 'activity-tab', 'project-tab', 'contest-page'].includes(action)) {
+  if (!trigger.isConnected && ['event-tab', 'activity-tab', 'project-tab'].includes(action)) {
     [...root.querySelectorAll('button[data-action]')].find(option => option.dataset.action === action && option.dataset.value === value)?.focus();
   }
 });
 root.addEventListener('submit', event => {
   event.preventDefault();
+  if (event.target.id === 'contest-filters') {
+    state.contestPage = 1;
+    renderContestList(contests, state.contestPage);
+    return;
+  }
   const { comment: id } = event.target.dataset;
   if (!member || !id) return;
   const message = new FormData(event.target).get('comment')?.trim();
@@ -327,32 +464,48 @@ root.addEventListener('submit', event => {
   render();
   say('Đã lưu bình luận demo.');
 });
-dialog.addEventListener('submit', event => {
+dialog.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.target;
+  if (!form.dataset.form || form.dataset.form === 'settings') return;
   const fields = new FormData(form);
   const value = name => String(fields.get(name) ?? '').trim();
   if (form.dataset.form === 'project' && member) {
     const title = value('title'), detail = value('detail'), role = value('role');
     if (!title || !detail) return;
     const project = { id: crypto.randomUUID(), title, detail, role, type: value('type'), duration: value('duration'), color: 'green',
-      recruiting: role ? 'Open' : 'Closed', status: 'Active', host: 'Studio Comet', members: 1 };
-    save('site-projects', [project, ...read('site-projects', [])]);
+      recruiting: role ? 'Open' : 'Closed', status: 'Active', host: localProfile().name, members: 1 };
+    project.privacy = value('privacy');
+    const submit = form.querySelector('[type=submit]');
+    submit.disabled = true;
+    try {
+      if (fields.get('cover').size) project.cover = await picture(fields.get('cover'));
+      if (!dialog.open || !form.isConnected) return;
+      storeChecked(scoped('site-projects'), [project, ...myProjects()]);
+    } catch {
+      submit.disabled = false;
+      form.querySelector('[role=alert]').textContent = 'Kiểm tra ảnh bìa (tối đa 5 MB) và dung lượng trình duyệt.';
+      return;
+    }
     go(projectRoute(project.id));
   }
   if (form.dataset.form === 'suggest') {
-    if (!value('title') || !/^https?:\/\//i.test(value('link'))) {
-      form.elements.link.setCustomValidity('Nhập tên và liên kết bắt đầu bằng http hoặc https.');
+    if ((!value('title') && !value('link')) || (value('link') && !/^https?:\/\//i.test(value('link')))) {
+      form.elements.link.setCustomValidity('Nhập tên cuộc thi hoặc liên kết bắt đầu bằng http hoặc https.');
       form.reportValidity();
       return;
     }
-    setActivity('suggestions', { title: value('title'), link: value('link') });
+    setActivity('suggestions', { title: value('title') || value('link'), link: value('link') });
     say('Đã lưu đề xuất trên trình duyệt.');
   }
   dialog.close();
 });
-dialog.addEventListener('input', event => event.target.setCustomValidity?.(''));
+dialog.addEventListener('input', event => {
+  event.target.setCustomValidity?.('');
+  if (event.target.form?.dataset.form === 'suggest') event.target.form.elements.link.setCustomValidity('');
+});
 render();
+if (path === '/settings/notifications') showPreferences(dialog, 'Notifications');
 if ((path === '/projects' && query.get('create') === '1') || path === '/create-project') {
   if (member) newProject();
   else location.replace(login('/projects?create=1'));
