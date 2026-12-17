@@ -1,0 +1,19 @@
+{
+  "name": "hustlyspace-pool-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "test": "node --test",
+    "test:browser": "playwright test",
+    "test:visual": "node scripts/compare-visuals.mjs"
+  },
+  "dependencies": {
+    "lucide": "^1.93.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0"
+  }
+}
