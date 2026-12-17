@@ -152,8 +152,7 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
     showDraft('Đang đọc dữ liệu mới…');
     try {
       let cv;
-      let usedLocal = false;
-      let fallback = false;
+      let readSource;
       if (!sample && jsonFile()) {
         try { cv = JSON.parse(await file.text()); }
         catch { throw new Error('Tệp JSON không hợp lệ. Bạn có thể tải JSON mẫu để xem định dạng.'); }
@@ -165,12 +164,12 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Chưa đọc được CV.');
         cv = sample ? data : data.cv;
-        usedLocal = data.source === 'local';
-        fallback = Boolean(data.fallback);
+        readSource = data.source;
       }
       populate(normalizeCv(cv));
-      source = sample ? 'CV mẫu' : 'Đã nhập từ ' + file.name + (usedLocal ? ' · Đọc trên máy' : '');
-      showDraft(fallback ? 'Gemini đang bận, đã dùng lớp văn bản PDF.' : '');
+      const method = { local: ' · Đọc trên máy', gemini: ' · Đọc bằng Gemini' };
+      source = sample ? 'CV mẫu' : 'Đã nhập từ ' + file.name + (method[readSource] ?? '');
+      showDraft();
       saveNote.textContent = '';
       readNote.textContent = 'Đã điền bản nháp. Hãy đối chiếu các mục với CV trước khi lưu.';
     } catch (error) {

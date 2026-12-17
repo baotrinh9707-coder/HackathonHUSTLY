@@ -55,7 +55,7 @@ Chọn **Find teammates / Tìm đồng đội** cạnh tên cuộc thi trong Poo
 
 ### Đọc CV bằng Gemini
 
-Với PDF có lớp văn bản, chọn **Đọc PDF trên máy** để điền bản nháp từ tên, giới thiệu, kỹ năng và các mục kinh nghiệm hoặc dự án nhận diện được. Cách này hỗ trợ PDF tối đa 15 trang, 5 MB và xử lý trên server local. Khi chọn Gemini mà dịch vụ báo quá tải hoặc giới hạn, web sẽ thử đọc lớp văn bản PDF. Nguồn bản nháp hiển thị phía trên biểu mẫu.
+Với PDF có lớp văn bản, bạn cũng có thể chủ động chọn **Đọc PDF trên máy**. Chế độ này hỗ trợ PDF tối đa 15 trang, 5 MB và xử lý trên server local. Khi chọn **Đọc bằng Gemini**, bản nháp lấy từ kết quả Gemini. Nguồn bản nháp hiển thị phía trên biểu mẫu.
 
 Tạo tệp `.env` bên cạnh `server.mjs` và điền khóa Gemini của bạn trên máy chạy server.
 
@@ -66,9 +66,13 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 
 Nếu server đang chạy, tải lại trang sau khi lưu `.env`. Trong **CV của tôi**, chọn CV dạng PDF, DOCX, PNG hoặc JPEG (tối đa 5 MB), rồi bấm **Đọc bằng Gemini** để gửi tệp cho Google. Kết quả là bản nháp có thể sửa trước khi lưu. Có thể đổi `GEMINI_MODEL` sang mô hình hỗ trợ tệp đầu vào và JSON Schema. [Tài liệu đọc tệp của Gemini](https://ai.google.dev/gemini-api/docs/document-processing) · [Đầu ra có cấu trúc](https://ai.google.dev/gemini-api/docs/structured-output)
 
+- **Kỹ năng** lấy từ `Technical Skills` nếu CV có danh sách này. Nếu mục đó trống hoặc thiếu, Gemini dùng một mục kỹ năng tương đương.
+- **Lĩnh vực quan tâm** ưu tiên `Interests`, `Research Interests` hoặc mục tương đương. Nếu CV thiếu mục riêng, dùng `Core Expertise` hoặc `Chuyên môn`.
+- **Khi gặp `429` hoặc `503`**, server gửi lại tối đa hai lần bằng cùng khóa. Thời gian chờ tăng dần và tôn trọng `Retry-After` trong tổng thời hạn 60 giây. Nếu Gemini vẫn chưa trả kết quả, giao diện giữ bản nháp trước đó và hiện lỗi.
+
 Mốc thời gian kinh nghiệm và dự án dùng `{ "year": 2025, "month": 9, "day": null }` nếu CV chỉ ghi tháng 9/2025. Mốc chưa rõ để `null`. Mục đang thực hiện dùng `ongoing: true` và `end: null`. Chọn **Xem dữ liệu JSON → Tải CV dạng JSON** để xuất dữ liệu đã sửa. [Xem tệp CV JSON mẫu](public/sample-cv.json)
 
-Ứng dụng định nghĩa cấu trúc CV trong `public/cv.js` và kiểm tra lại dữ liệu sau khi đọc. Bộ test dùng phản hồi Gemini mô phỏng để chạy được khi chưa cấu hình API key. Để kiểm thử việc trích xuất từ một tệp thật, thêm khóa vào `.env` và chạy luồng **Đọc bằng Gemini**. CV mẫu, nhập tay, nhập JSON và ghép CV chạy được ngay.
+Server gửi schema trích xuất trong `lib/cv-reader.js` và kiểm tra dữ liệu theo cấu trúc CV trong `public/cv.js` trước khi điền bản nháp. Bộ test dùng phản hồi Gemini mô phỏng để chạy được khi chưa cấu hình API key. CV mẫu, nhập tay, nhập JSON và ghép CV chạy được ngay.
 
 Server chỉ ghi hồ sơ đã xác nhận và lựa chọn ghép đội vào `.local-data/people.json`. Tệp CV gốc được xử lý trong bộ nhớ. Trình duyệt nhận diện chủ hồ sơ qua cookie riêng của bản local. Khi bỏ chọn hiển thị và lưu lại, hồ sơ rời danh bạ và các lời mời, kết nối cũ được gỡ.
 

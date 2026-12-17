@@ -3,13 +3,17 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkedDate, compareCvs, cvSchema, docxType, formatDate, normalizeCv, parseDate, uploadLimit } from '../public/cv.js';
-import { extractCv, validateUpload } from '../lib/cv-reader.js';
+import { checkedDate, compareCvs, docxType, formatDate, normalizeCv, parseDate, uploadLimit } from '../public/cv.js';
+import { extractCv, geminiCvSchema, validateUpload } from '../lib/cv-reader.js';
 import { createPeopleStore } from '../lib/people-store.js';
 
 const sample = JSON.parse(readFileSync(new URL('../public/sample-cv.json', import.meta.url), 'utf8'));
 const pdf = Buffer.from('%PDF-1.7\nTest fixture');
 const profile = (name, listed) => ({ cv: { ...sample, name }, email: name + '@example.org', listed, registered: false });
+const { interests: sampleInterests, skills: sampleSkills, ...sampleProfile } = sample;
+const geminiReply = data => Response.json({
+  steps: [{ type: 'thought', content: [] }, { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(data) }] }],
+});
 
 test('CV dates preserve day, month or year precision and validate leap years', () => {
   for (const value of ['', '2025', '03/2025', '29/02/2024']) assert.equal(formatDate(parseDate(value)), value);
@@ -42,13 +46,62 @@ test('Gemini receives an inline document and JSON schema and returns an editable
     const input = JSON.parse(options.body);
     assert.equal(input.model, 'test-model');
     assert.equal(input.store, false);
-    assert.deepEqual(input.response_format, { type: 'text', mime_type: 'application/json', schema: cvSchema });
+    assert.deepEqual(input.response_format, { type: 'text', mime_type: 'application/json', schema: geminiCvSchema });
     assert.equal(input.input[0].type, 'text');
     assert.deepEqual(input.input[1], { type: 'document', mime_type: 'application/pdf', data: pdf.toString('base64') });
-    return Response.json({ steps: [{ type: 'thought', content: [] }, { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(sample) }] }] });
+    return geminiReply({ ...sampleProfile, technicalSkills: [], otherSkills: sampleSkills,
+      statedInterests: sampleInterests, coreExpertise: [] });
   };
   assert.deepEqual(await extractCv(pdf, 'application/pdf', { key: 'test-only', model: 'test-model', fetchImpl }), sample);
   assert.equal(calls, 1);
+});
+
+test('Gemini matching uses Technical Skills and uses Core Expertise only when stated interests are missing', async () => {
+  const skills = ['C++', 'Python', 'SQL', 'PyTorch', 'TensorFlow', 'Hugging Face Transformers',
+    'Scikit-learn', 'NLP', 'Consistency Models', 'Data-Driven Multimodal Learning'];
+  const expertise = ['NLP', 'Consistency Models', 'Data-Driven Multimodal Learning'];
+  const candidate = { skills: ['Python', 'SQL', 'PyTorch', 'TensorFlow', 'Scikit-learn', 'Docker'],
+    interests: ['NLP', 'Consistency Models', 'Computer Vision'] };
+  const lists = { technicalSkills: skills, otherSkills: ['ChromaDB'], statedInterests: [], coreExpertise: expertise };
+  const run = overrides => extractCv(pdf, 'application/pdf', { key: 'test-only', model: 'test-model',
+    fetchImpl: async () => geminiReply({ ...sampleProfile, ...lists, ...overrides }) });
+  const cv = await run({});
+  assert.deepEqual(cv.skills, skills);
+  assert.deepEqual(cv.interests, expertise);
+  assert.equal(compareCvs(cv, candidate).score, 64);
+  assert.deepEqual((await run({ statedInterests: ['Robotics'] })).interests, ['Robotics']);
+  assert.deepEqual((await run({ technicalSkills: [] })).skills, ['ChromaDB']);
+});
+
+test('Gemini retries overload twice and keeps the same request until it succeeds', async () => {
+  const requests = [];
+  const fetchImpl = async (_, options) => {
+    requests.push(options);
+    if (requests.length === 1) return new Response('busy', { status: 503 });
+    if (requests.length === 2) return new Response('rate limit', { status: 429, headers: { 'Retry-After': '1' } });
+    return geminiReply({ ...sampleProfile, technicalSkills: sampleSkills, otherSkills: [],
+      statedInterests: sampleInterests, coreExpertise: [] });
+  };
+  assert.deepEqual(await extractCv(pdf, 'application/pdf', { key: 'test-only', model: 'test-model', fetchImpl }), sample);
+  assert.equal(requests.length, 3);
+  assert.ok(requests.every(request => request === requests[0]));
+});
+
+test('Gemini stops after repeated overload and skips retries that exceed its deadline', async () => {
+  let attempts = 0;
+  const fetchImpl = async () => {
+    attempts++;
+    return new Response(null, { status: 503 });
+  };
+  await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl }), { status: 503 });
+  assert.equal(attempts, 3);
+  attempts = 0;
+  const busy = async () => {
+    attempts++;
+    return new Response(null, { status: 429, headers: { 'Retry-After': '120' } });
+  };
+  await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl: busy }), { status: 429 });
+  assert.equal(attempts, 1);
 });
 
 test('CV reader rejects invalid files, missing configuration and unreadable upstream results', async () => {
@@ -60,7 +113,7 @@ test('CV reader rejects invalid files, missing configuration and unreadable upst
   assert.throws(() => validateUpload(Buffer.from('PK\x03\x04regular.zip'), docxType), { status: 415 });
   assert.doesNotThrow(() => validateUpload(Buffer.from('PK\x03\x04word/document.xml'), docxType));
   await assert.rejects(extractCv(pdf, 'application/pdf', {}), { status: 503 });
-  for (const [reply, status] of [[new Response(null, { status: 429 }), 429], [new Response(null, { status: 503 }), 503], [Response.json({ steps: [] }), 422]]) {
+  for (const [reply, status] of [[new Response(null, { status: 403 }), 502], [Response.json({ steps: [] }), 422]]) {
     await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test', model: 'test', fetchImpl: async () => reply }), { status });
   }
 });

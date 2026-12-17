@@ -102,7 +102,7 @@ test('file OCR is explicit, preserves the draft on error and fills editable JSON
     expect(route.request().headers()['content-type']).toBe('application/pdf');
     expect(route.request().postDataBuffer().subarray(0, 5).toString()).toBe('%PDF-');
     if (uploads === 1) return route.fulfill({ status: 429, json: { error: 'Gemini đang giới hạn lượt đọc CV.' } });
-    await route.fulfill({ json: { cv: sample } });
+    await route.fulfill({ json: { cv: sample, source: 'gemini' } });
   });
   await page.goto('/people#cv');
   await page.getByLabel('Tên hiển thị').fill('Bản nháp');
@@ -113,6 +113,7 @@ test('file OCR is explicit, preserves the draft on error and fills editable JSON
   await expect(page.getByLabel('Tên hiển thị')).toHaveValue('Bản nháp');
   await page.getByRole('button', { name: 'Đọc bằng Gemini' }).click();
   await expect(page.getByLabel('Tên hiển thị')).toHaveValue(sample.name);
+  await expect(page.locator('#draft-source')).toHaveText('Đã nhập từ scan.pdf · Đọc bằng Gemini');
   await expect(page.getByLabel('Kết thúc')).toHaveValue('18/01/2026');
   await expect(page.getByLabel('Hiển thị hồ sơ để người khác tìm và mời tôi thi cùng')).not.toBeChecked();
   await page.getByText('Xem dữ liệu JSON').click();

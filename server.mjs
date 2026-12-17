@@ -129,14 +129,7 @@ async function handlePeople(req, res, path) {
           validateUpload(bytes, type);
           return json(res, 200, { cv: await extractPdfCv(bytes), source: 'local' });
         }
-        try { return json(res, 200, { cv: await extractCv(bytes, type, gemini), source: 'gemini' }); }
-        catch (error) {
-          if (isPdf && gemini.key && error instanceof PeopleError && [429, 503].includes(error.status)) {
-            const cv = await extractPdfCv(bytes).catch(() => null);
-            if (cv) return json(res, 200, { cv, source: 'local', fallback: true });
-          }
-          throw error;
-        }
+        return json(res, 200, { cv: await extractCv(bytes, type, gemini), source: 'gemini' });
       } finally { activeCvReads--; }
     }
     if (type !== 'application/json') throw new PeopleError(415, 'Yêu cầu cần có dạng JSON.');
