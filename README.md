@@ -55,8 +55,6 @@ Chọn **Find teammates / Tìm đồng đội** cạnh tên cuộc thi trong Poo
 
 ### Đọc CV bằng Gemini
 
-Với PDF có lớp văn bản, bạn cũng có thể chủ động chọn **Đọc PDF trên máy**. Chế độ này hỗ trợ PDF tối đa 15 trang, 5 MB và xử lý trên server local. Khi chọn **Đọc bằng Gemini**, bản nháp lấy từ kết quả Gemini. Nguồn bản nháp hiển thị phía trên biểu mẫu.
-
 Tạo tệp `.env` bên cạnh `server.mjs` và điền khóa Gemini của bạn trên máy chạy server.
 
 ~~~dotenv
@@ -69,6 +67,7 @@ Nếu server đang chạy, tải lại trang sau khi lưu `.env`. Trong **CV c�
 - **Kỹ năng** lấy từ `Technical Skills` nếu CV có danh sách này. Nếu mục đó trống hoặc thiếu, Gemini dùng một mục kỹ năng tương đương.
 - **Lĩnh vực quan tâm** ưu tiên `Interests`, `Research Interests` hoặc mục tương đương. Nếu CV thiếu mục riêng, dùng `Core Expertise` hoặc `Chuyên môn`.
 - **Khi gặp `429` hoặc `503`**, server gửi lại tối đa hai lần bằng cùng khóa. Thời gian chờ tăng dần và tôn trọng `Retry-After` trong tổng thời hạn 60 giây. Nếu Gemini vẫn chưa trả kết quả, giao diện giữ bản nháp trước đó và hiện lỗi.
+- **Mô tả dự án quá dài** được rút gọn đến 600 ký tự khi điền bản nháp. Bạn có thể sửa lại trước khi lưu.
 
 Mốc thời gian kinh nghiệm và dự án dùng `{ "year": 2025, "month": 9, "day": null }` nếu CV chỉ ghi tháng 9/2025. Mốc chưa rõ để `null`. Mục đang thực hiện dùng `ongoing: true` và `end: null`. Chọn **Xem dữ liệu JSON → Tải CV dạng JSON** để xuất dữ liệu đã sửa. [Xem tệp CV JSON mẫu](public/sample-cv.json)
 

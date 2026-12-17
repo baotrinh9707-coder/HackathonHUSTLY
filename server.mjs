@@ -7,8 +7,7 @@ import * as lucide from 'lucide';
 import {normalizeDraft,questions,reviewSample,validateReview} from './public/checklist.js';
 import { uploadLimit, acceptedFiles } from './public/cv.js';
 import { poolPath as pool } from './public/data.js';
-import { extractCv, validateUpload } from './lib/cv-reader.js';
-import { extractPdfCv } from './lib/cv-pdf.js';
+import { extractCv } from './lib/cv-reader.js';
 import { createPeopleStore, ownerKey, PeopleError } from './lib/people-store.js';
 
 async function readLocalEnv() {
@@ -116,19 +115,12 @@ async function handlePeople(req, res, path) {
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed' });
     const type = req.headers['content-type']?.split(';')[0].trim().toLowerCase();
-    if (path === '/api/people/parse' || path === '/api/people/parse-local') {
+    if (path === '/api/people/parse') {
       if (!acceptedFiles.includes(type)) throw new PeopleError(415, 'Chọn CV dạng PDF, DOCX, PNG hoặc JPEG.');
-      const local = path === '/api/people/parse-local';
-      const isPdf = type === 'application/pdf';
-      if (local && !isPdf) throw new PeopleError(415, 'Đọc trên máy hỗ trợ PDF có lớp văn bản.');
       if (activeCvReads >= 2) throw new PeopleError(429, 'Đang đọc CV khác. Hãy thử lại sau.');
       activeCvReads++;
       try {
         const bytes = await readBody(req, uploadLimit);
-        if (local) {
-          validateUpload(bytes, type);
-          return json(res, 200, { cv: await extractPdfCv(bytes), source: 'local' });
-        }
         return json(res, 200, { cv: await extractCv(bytes, type, gemini), source: 'gemini' });
       } finally { activeCvReads--; }
     }

@@ -107,6 +107,7 @@ test('file OCR is explicit, preserves the draft on error and fills editable JSON
   await page.goto('/people#cv');
   await page.getByLabel('Tên hiển thị').fill('Bản nháp');
   await page.getByLabel('Chọn tệp CV').setInputFiles({ name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-test') });
+  await expect(page.getByRole('button', { name: 'Đọc PDF trên máy' })).toHaveCount(0);
   expect(uploads).toBe(0);
   await page.getByRole('button', { name: 'Đọc bằng Gemini' }).click();
   await expect(page.getByText('Gemini đang giới hạn lượt đọc CV.')).toBeVisible();
@@ -127,33 +128,6 @@ test('unconfigured OCR and unsupported uploads have explicit API errors', async 
   expect(missing.status()).toBe(503);
   const invalid = await request.post('/api/people/parse', { headers: { 'Content-Type': 'image/png' }, data: Buffer.from('wrong format') });
   expect(invalid.status()).toBe(415);
-});
-
-test('reading a selectable PDF locally replaces the sample draft and identifies the source', async ({ page, context }) => {
-  const writer = await context.newPage();
-  await writer.setContent('<h1>Minh An</h1><p>minh-an@example.org</p><h2>Technical Skills</h2>' +
-    '<p>Languages: Python (Intermediate), SQL (Basic).</p><h2>Experience</h2>' +
-    '<p>Data Analyst Intern – Jun 2024 - Sep 2024</p><p>• Built a reporting dashboard.</p>' +
-    '<h2>Projects</h2><p>Mobility dashboard 2025</p><p>• Aggregated bus data.</p>');
-  const pdf = await writer.pdf();
-  await writer.close();
-  await page.goto('/people#cv');
-  await page.getByRole('button', { name: 'Dùng CV mẫu' }).click();
-  await expect(page.getByLabel('Tên hiển thị')).toHaveValue(sample.name);
-  await page.getByLabel('Chọn tệp CV').setInputFiles({ name: 'my-resume.pdf', mimeType: 'application/pdf', buffer: pdf });
-  await expect(page.locator('#draft-source')).toContainText('CV mẫu');
-  await page.getByRole('button', { name: 'Đọc PDF trên máy' }).click();
-  await expect(page.getByLabel('Tên hiển thị')).toHaveValue('Minh An');
-  await expect(page.getByLabel('Kỹ năng', { exact: true })).toHaveValue('Python, SQL');
-  await expect(page.locator('#draft-source')).toHaveText('Đã nhập từ my-resume.pdf · Đọc trên máy');
-  await page.getByText('Xem dữ liệu JSON').click();
-  const preview = page.locator('#json-preview pre');
-  await expect(preview).toContainText('Data Analyst Intern');
-  const cv = JSON.parse(await preview.innerText());
-  expect(cv.experience.map(({ title }) => title)).toEqual(['Data Analyst Intern', 'Mobility dashboard']);
-  expect(cv.experience[0].start).toEqual({ year: 2024, month: 6, day: null });
-  expect(cv.experience[0].end).toEqual({ year: 2024, month: 9, day: null });
-  expect(JSON.stringify(cv)).not.toContain('@example.org');
 });
 
 test('the reviewed JSON downloads with the edited date precision on a narrow screen', async ({ page }) => {

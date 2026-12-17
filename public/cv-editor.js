@@ -28,11 +28,8 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
           <input type="file" id="cv-file" aria-label="Chọn tệp CV" accept=".pdf,.docx,.png,.jpg,.jpeg,.json">
         </label>
         <p id="selected-file" class="file-name"></p>
-        <div class="import-actions">
-          <button type="button" class="button primary" id="parse-local" hidden>${draw('file-text')} Đọc PDF trên máy</button>
-          <button type="button" class="button primary" id="parse-file" disabled>Đọc bằng Gemini</button>
-        </div>
-        <p class="hint">Đọc trên máy dùng lớp văn bản trong PDF. ${geminiEnabled ? 'Khi chọn Đọc bằng Gemini, ứng dụng gửi tệp đến Google.' : 'Bật GEMINI_API_KEY trong .env để đọc ảnh scan hoặc DOCX bằng Gemini.'}</p>
+        <button type="button" class="button primary" id="parse-file" disabled>Đọc bằng Gemini</button>
+        <p class="hint">${geminiEnabled ? 'Khi chọn Đọc bằng Gemini, ứng dụng gửi tệp đến Google.' : 'Đặt GEMINI_API_KEY trong tệp .env trên máy chạy server rồi tải lại trang để bật Gemini.'}</p>
         <div class="sample-line"><button type="button" class="button" id="sample-cv">Dùng CV mẫu</button><a href="/sample-cv.json" download="cv-mau.json">Tải JSON mẫu</a></div>
         <p class="inline-feedback" id="read-feedback" role="status"></p>
       </section>
@@ -72,7 +69,6 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
   const saveNote = find('#save-feedback');
   const fileInput = find('#cv-file');
   const readButton = find('#parse-file');
-  const localButton = find('#parse-local');
   const draftSource = find('#draft-source');
   const sampleButton = find('#sample-cv');
   const preview = find('#json-preview');
@@ -124,9 +120,6 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
     fileInput.disabled = sampleButton.disabled = find('.form-fields').disabled = busy;
     readButton.disabled = busy || !file || (!jsonFile() && !geminiEnabled);
     readButton.textContent = jsonFile() ? 'Nhập tệp JSON' : 'Đọc bằng Gemini';
-    localButton.hidden = fileType() !== 'application/pdf';
-    localButton.disabled = busy;
-    readButton.classList.toggle('primary', localButton.hidden);
     fields.email.required = fields.listed.checked;
     find('#add-entry').disabled = entries.children.length >= 24;
   }
@@ -157,8 +150,7 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
         try { cv = JSON.parse(await file.text()); }
         catch { throw new Error('Tệp JSON không hợp lệ. Bạn có thể tải JSON mẫu để xem định dạng.'); }
       } else {
-        const route = mode === 'local' ? '/api/people/parse-local' : '/api/people/parse';
-        const response = sample ? await fetch('/sample-cv.json') : await fetch(route, {
+        const response = sample ? await fetch('/sample-cv.json') : await fetch('/api/people/parse', {
           method: 'POST', headers: { 'Content-Type': fileType() }, body: file,
         });
         const data = await response.json();
@@ -167,8 +159,7 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
         readSource = data.source;
       }
       populate(normalizeCv(cv));
-      const method = { local: ' · Đọc trên máy', gemini: ' · Đọc bằng Gemini' };
-      source = sample ? 'CV mẫu' : 'Đã nhập từ ' + file.name + (method[readSource] ?? '');
+      source = sample ? 'CV mẫu' : 'Đã nhập từ ' + file.name + (readSource === 'gemini' ? ' · Đọc bằng Gemini' : '');
       showDraft();
       saveNote.textContent = '';
       readNote.textContent = 'Đã điền bản nháp. Hãy đối chiếu các mục với CV trước khi lưu.';
@@ -197,7 +188,6 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
     selectFile(event.dataTransfer.files[0]);
   };
   readButton.onclick = () => importCv('gemini');
-  localButton.onclick = () => importCv('local');
   sampleButton.onclick = () => importCv('sample');
   find('#add-entry').onclick = () => {
     entries.insertAdjacentHTML('beforeend', experienceRow(blankEntry));

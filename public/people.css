@@ -123,8 +123,7 @@
 .dropzone span:not(.drop-icon), .dropzone small { color: var(--muted); font-size: 12px; }
 .drop-icon { color: var(--green); font-size: 30px; }
 .file-name { font-size: 13px; margin-bottom: 8px; }
-.import-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.import-actions .button { flex: 1 1 auto; }
+.import-pane > .primary { width: 100%; }
 .draft-source { padding: 8px 12px; border-radius: 8px; background: var(--workspace-fill); color: var(--muted); font-size: 13px; }
 .draft-source.warning { border-inline-start: 3px solid var(--accent); color: var(--text); }
 .sample-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border-top: 1px solid var(--edge); margin-top: 16px; padding-top: 16px; }

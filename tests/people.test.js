@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkedDate, compareCvs, docxType, formatDate, normalizeCv, parseDate, uploadLimit } from '../public/cv.js';
+import { checkedDate, compareCvs, cvLimits, docxType, formatDate, normalizeCv, parseDate, uploadLimit } from '../public/cv.js';
 import { extractCv, geminiCvSchema, validateUpload } from '../lib/cv-reader.js';
 import { createPeopleStore } from '../lib/people-store.js';
 
@@ -71,6 +71,23 @@ test('Gemini matching uses Technical Skills and uses Core Expertise only when st
   assert.equal(compareCvs(cv, candidate).score, 64);
   assert.deepEqual((await run({ statedInterests: ['Robotics'] })).interests, ['Robotics']);
   assert.deepEqual((await run({ technicalSkills: [] })).skills, ['ChromaDB']);
+});
+
+test('a long Gemini project description is shortened without rejecting the CV', async () => {
+  const details = 'A'.repeat(633);
+  const project = { ...sample.experience[0], detail: details };
+  const fetchImpl = async () => geminiReply({
+    ...sampleProfile, experience: [...sample.experience, project],
+    technicalSkills: sampleSkills, otherSkills: [], statedInterests: sampleInterests, coreExpertise: [],
+  });
+  const cv = await extractCv(pdf, 'application/pdf', { key: 'test-only', model: 'test-model', fetchImpl });
+  assert.deepEqual(cv.skills, sampleSkills);
+  assert.deepEqual(cv.interests, sampleInterests);
+  assert.deepEqual(cv.experience[0], sample.experience[0]);
+  assert.equal(cv.experience[1].detail.length, cvLimits.detail);
+  assert.ok(cv.experience[1].detail.endsWith('…'));
+  assert.deepEqual(cv.experience[1].start, project.start);
+  assert.throws(() => normalizeCv({ ...sample, experience: [project] }), /quá dài/);
 });
 
 test('Gemini retries overload twice and keeps the same request until it succeeds', async () => {

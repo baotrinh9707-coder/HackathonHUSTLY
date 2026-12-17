@@ -1,6 +1,10 @@
 // The same CV contract is used by Gemini, the editor, JSON imports and matching.
 const string = { type: 'string' };
 const stringList = { type: 'array', items: string };
+export const cvLimits = {
+  name: 100, headline: 160, summary: 1200, tags: 32, tag: 64,
+  experience: 24, title: 160, detail: 600,
+};
 const object = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const dateSchema = {
   ...object({
@@ -56,10 +60,10 @@ function shortText(value, max) {
 }
 
 function tags(values) {
-  if (!Array.isArray(values) || values.length > 32) throw new Error('Mỗi danh sách được chứa tối đa 32 kỹ năng hoặc lĩnh vực.');
+  if (!Array.isArray(values) || values.length > cvLimits.tags) throw new Error('Mỗi danh sách được chứa tối đa 32 kỹ năng hoặc lĩnh vực.');
   const distinct = new Map();
   for (const item of values) {
-    const label = shortText(item, 64);
+    const label = shortText(item, cvLimits.tag);
     if (label) distinct.set(tagKey(label), label);
   }
   return [...distinct.values()];
@@ -67,9 +71,9 @@ function tags(values) {
 
 export function normalizeCv(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('CV cần là một đối tượng JSON.');
-  if (!Array.isArray(raw.experience) || raw.experience.length > 24) throw new Error('CV cần danh sách experience với tối đa 24 mục.');
+  if (!Array.isArray(raw.experience) || raw.experience.length > cvLimits.experience) throw new Error('CV cần danh sách experience với tối đa 24 mục.');
   return {
-    name: shortText(raw.name, 100), headline: shortText(raw.headline, 160), summary: shortText(raw.summary, 1200),
+    name: shortText(raw.name, cvLimits.name), headline: shortText(raw.headline, cvLimits.headline), summary: shortText(raw.summary, cvLimits.summary),
     skills: tags(raw.skills), interests: tags(raw.interests),
     experience: raw.experience.map(item => {
       if (!item || typeof item.ongoing !== 'boolean') throw new Error('Kiểm tra trạng thái đang thực hiện của từng kinh nghiệm.');
@@ -82,9 +86,9 @@ export function normalizeCv(raw) {
         const lastEnd = Date.UTC(end.year, endMonth - 1, end.day ?? daysInMonth(end.year, endMonth));
         if (firstStart > lastEnd) throw new Error('Ngày kết thúc phải từ ngày bắt đầu trở đi.');
       }
-      const title = shortText(item.title, 160);
+      const title = shortText(item.title, cvLimits.title);
       if (!title) throw new Error('Hãy điền tên cho từng mục kinh nghiệm.');
-      return { title, detail: shortText(item.detail, 600), start, end, ongoing: item.ongoing };
+      return { title, detail: shortText(item.detail, cvLimits.detail), start, end, ongoing: item.ongoing };
     }),
   };
 }
