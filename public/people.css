@@ -124,9 +124,12 @@
 .drop-icon { color: var(--green); font-size: 30px; }
 .file-name { font-size: 13px; margin-bottom: 8px; }
 .import-pane > .primary { width: 100%; }
+.import-pane > #cancel-read { width: 100%; margin-top: 8px; }
 .draft-source { padding: 8px 12px; border-radius: 8px; background: var(--workspace-fill); color: var(--muted); font-size: 13px; }
 .draft-source.warning { border-inline-start: 3px solid var(--accent); color: var(--text); }
-.sample-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border-top: 1px solid var(--edge); margin-top: 16px; padding-top: 16px; }
+.sample-options { border-top: 1px solid var(--edge); margin-top: 16px; padding-top: 16px; }
+.sample-options summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.sample-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
 .inline-feedback:not(:empty) { margin: 10px 0 0; color: var(--dim); font-size: 14px; }
 .form-fields, .experience-row { min-width: 0; padding: 0; margin: 0; display: grid; gap: 12px; }
 .cv-form label { display: grid; gap: 5px; color: var(--dim); font-size: 13px; font-weight: 650; align-content: start; }

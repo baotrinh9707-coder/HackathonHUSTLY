@@ -1,5 +1,5 @@
 import { draw, escape } from './ui.js';
-import { acceptedFiles, docxType, formatDate, normalizeCv, parseDate, uploadLimit } from './cv.js';
+import { acceptedFiles, docxType, formatDate, geminiReadTimeout, normalizeCv, parseDate, uploadLimit } from './cv.js';
 
 const blankCv = { name: '', headline: '', summary: '', skills: [], interests: [], experience: [] };
 const blankEntry = { title: '', detail: '', start: null, end: null, ongoing: false };
@@ -22,16 +22,21 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
   root.innerHTML = `<div class="section-title"><div><h2>CV của tôi</h2><p>Đọc CV, kiểm tra thông tin rồi chọn phần muốn chia sẻ.</p></div></div>
     <div class="editor-layout">
       <section class="pane import-pane"><h3>Nhập CV</h3>
+        <p class="hint">Chọn CV để Gemini đọc và tự tạo bản nháp JSON.</p>
         <label class="dropzone">
           <span class="drop-icon">${draw('file-up')}</span><strong>Chọn hoặc kéo CV vào đây</strong>
-          <span>PDF, DOCX, PNG, JPEG · tối đa 5 MB</span><small>Cũng hỗ trợ nhập CV dạng JSON</small>
+          <span>PDF, DOCX, PNG, JPEG · tối đa 5 MB</span><small>Có thể nhập lại tệp JSON đã xuất</small>
           <input type="file" id="cv-file" aria-label="Chọn tệp CV" accept=".pdf,.docx,.png,.jpg,.jpeg,.json">
         </label>
         <p id="selected-file" class="file-name"></p>
         <button type="button" class="button primary" id="parse-file" disabled>Đọc bằng Gemini</button>
+        <button type="button" class="button" id="cancel-read" hidden>Hủy đọc CV</button>
         <p class="hint">${geminiEnabled ? 'Khi chọn Đọc bằng Gemini, ứng dụng gửi tệp đến Google.' : 'Đặt GEMINI_API_KEY trong tệp .env trên máy chạy server rồi tải lại trang để bật Gemini.'}</p>
-        <div class="sample-line"><button type="button" class="button" id="sample-cv">Dùng CV mẫu</button><a href="/sample-cv.json" download="cv-mau.json">Tải JSON mẫu</a></div>
         <p class="inline-feedback" id="read-feedback" role="status"></p>
+        <details class="sample-options">
+          <summary>Dữ liệu mẫu (tùy chọn)</summary>
+          <div class="sample-line"><button type="button" class="button" id="sample-cv">Dùng CV mẫu</button><a href="/sample-cv.json" download="cv-mau.json">Tải JSON mẫu</a></div>
+        </details>
       </section>
       <form class="pane cv-form">
         <fieldset class="form-fields">
@@ -69,11 +74,13 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
   const saveNote = find('#save-feedback');
   const fileInput = find('#cv-file');
   const readButton = find('#parse-file');
+  const cancelButton = find('#cancel-read');
   const draftSource = find('#draft-source');
   const sampleButton = find('#sample-cv');
   const preview = find('#json-preview');
   let file = null;
   let busy = false;
+  let pendingRead = null;
   let source = me ? 'Hồ sơ đã lưu' : 'Bản nháp nhập tay';
 
   function showDraft(note = '', warning = false) {
@@ -120,6 +127,7 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
     fileInput.disabled = sampleButton.disabled = find('.form-fields').disabled = busy;
     readButton.disabled = busy || !file || (!jsonFile() && !geminiEnabled);
     readButton.textContent = jsonFile() ? 'Nhập tệp JSON' : 'Đọc bằng Gemini';
+    cancelButton.hidden = !pendingRead;
     fields.email.required = fields.listed.checked;
     find('#add-entry').disabled = entries.children.length >= 24;
   }
@@ -139,10 +147,15 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
   async function importCv(mode) {
     const sample = mode === 'sample';
     if (busy || (!sample && !file)) return;
+    const controller = new AbortController();
+    const usesGemini = !sample && !jsonFile();
+    const fileName = file?.name;
+    const timer = setTimeout(() => controller.abort(new DOMException('Đã hết thời gian chờ.', 'TimeoutError')), geminiReadTimeout + 5000);
+    pendingRead = controller;
     busy = true;
     syncControls();
-    readNote.textContent = sample ? 'Đang mở CV mẫu…' : 'Đang đọc CV…';
-    showDraft('Đang đọc dữ liệu mới…');
+    readNote.textContent = usesGemini ? 'Đang đọc bằng Gemini. Có thể mất tới 30 giây, gồm các lần thử lại.' : 'Đang đọc CV…';
+    showDraft(sample ? 'Đang mở CV mẫu…' : 'Đang đọc ' + fileName + '…');
     try {
       let cv;
       let readSource;
@@ -150,25 +163,32 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
         try { cv = JSON.parse(await file.text()); }
         catch { throw new Error('Tệp JSON không hợp lệ. Bạn có thể tải JSON mẫu để xem định dạng.'); }
       } else {
-        const response = sample ? await fetch('/sample-cv.json') : await fetch('/api/people/parse', {
-          method: 'POST', headers: { 'Content-Type': fileType() }, body: file,
+        const response = sample ? await fetch('/sample-cv.json', { signal: controller.signal }) : await fetch('/api/people/parse', {
+          method: 'POST', headers: { 'Content-Type': fileType() }, body: file, signal: controller.signal,
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Chưa đọc được CV.');
         cv = sample ? data : data.cv;
         readSource = data.source;
       }
+      controller.signal.throwIfAborted();
       populate(normalizeCv(cv));
-      source = sample ? 'CV mẫu' : 'Đã nhập từ ' + file.name + (readSource === 'gemini' ? ' · Đọc bằng Gemini' : '');
+      source = sample ? 'CV mẫu' : 'Đã nhập từ ' + fileName + (readSource === 'gemini' ? ' · Đọc bằng Gemini' : '');
       showDraft();
       saveNote.textContent = '';
       readNote.textContent = 'Đã điền bản nháp. Hãy đối chiếu các mục với CV trước khi lưu.';
     } catch (error) {
-      readNote.textContent = error.message;
-      showDraft(sample ? 'Chưa mở được CV mẫu.' : 'Chưa nhập được ' + file.name + '. Nội dung hiện tại là bản nháp trước đó.', true);
+      if (pendingRead !== controller) return;
+      readNote.textContent = controller.signal.reason?.name === 'TimeoutError'
+        ? 'Đã hết thời gian chờ đọc CV. Bạn có thể thử lại hoặc chọn tệp khác.' : error.message;
+      showDraft(sample ? 'Chưa mở được CV mẫu.' : 'Chưa nhập được ' + fileName + '. Nội dung hiện tại là bản nháp trước đó.', true);
     } finally {
-      busy = false;
-      syncControls();
+      clearTimeout(timer);
+      if (pendingRead === controller) {
+        pendingRead = null;
+        busy = false;
+        syncControls();
+      }
     }
   }
 
@@ -188,6 +208,14 @@ export function mountCvEditor(root, { me, geminiEnabled, saveProfile }) {
     selectFile(event.dataTransfer.files[0]);
   };
   readButton.onclick = () => importCv('gemini');
+  cancelButton.onclick = () => {
+    pendingRead?.abort();
+    pendingRead = null;
+    busy = false;
+    readNote.textContent = 'Đã hủy đọc CV. Bạn có thể đọc lại hoặc chọn tệp khác.';
+    showDraft();
+    syncControls();
+  };
   sampleButton.onclick = () => importCv('sample');
   find('#add-entry').onclick = () => {
     entries.insertAdjacentHTML('beforeend', experienceRow(blankEntry));

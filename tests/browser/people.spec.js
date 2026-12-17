@@ -106,6 +106,7 @@ test('file OCR is explicit, preserves the draft on error and fills editable JSON
   });
   await page.goto('/people#cv');
   await page.getByLabel('Tên hiển thị').fill('Bản nháp');
+  await expect(page.getByRole('link', { name: 'Tải JSON mẫu' })).toBeHidden();
   await page.getByLabel('Chọn tệp CV').setInputFiles({ name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-test') });
   await expect(page.getByRole('button', { name: 'Đọc PDF trên máy' })).toHaveCount(0);
   expect(uploads).toBe(0);
@@ -123,6 +124,40 @@ test('file OCR is explicit, preserves the draft on error and fills editable JSON
   expect(JSON.parse(await preview.innerText())).toEqual(sample);
 });
 
+test('canceling a Gemini read preserves the draft and lets another file be read', async ({ page }) => {
+  await page.route('**/api/people', route => route.fulfill({ json: { geminiEnabled: true, people: [], me: null } }));
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  let attempts = 0;
+  await page.route('**/api/people/parse', async route => {
+    if (++attempts === 1) {
+      await wait;
+      await route.fulfill({ json: { cv: { ...sample, name: 'Kết quả cũ đến muộn' }, source: 'gemini' } }).catch(() => {});
+    } else {
+      await route.fulfill({ json: { cv: sample, source: 'gemini' } });
+    }
+  });
+  await page.goto('/people#cv');
+  const name = page.getByLabel('Tên hiển thị');
+  await name.fill('Bản nháp ban đầu');
+  const selector = page.getByLabel('Chọn tệp CV');
+  const upload = fileName => selector.setInputFiles({ name: fileName, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-test') });
+  await upload('first.pdf');
+  const read = page.getByRole('button', { name: 'Đọc bằng Gemini' });
+  await read.click();
+  await expect.poll(() => attempts).toBe(1);
+  await expect(page.getByText(/Có thể mất tới 30 giây/)).toBeVisible();
+  await page.getByRole('button', { name: 'Hủy đọc CV' }).click();
+  await expect(name).toHaveValue('Bản nháp ban đầu');
+  await expect(selector).toBeEnabled();
+  await upload('second.pdf');
+  await read.click();
+  await expect(name).toHaveValue(sample.name);
+  release();
+  await expect(page.locator('#draft-source')).toHaveText('Đã nhập từ second.pdf · Đọc bằng Gemini');
+  await expect(name).toHaveValue(sample.name);
+});
+
 test('unconfigured OCR and unsupported uploads have explicit API errors', async ({ request }) => {
   const missing = await request.post('/api/people/parse', { headers: { 'Content-Type': 'application/pdf' }, data: Buffer.from('%PDF-sample') });
   expect(missing.status()).toBe(503);
@@ -133,6 +168,7 @@ test('unconfigured OCR and unsupported uploads have explicit API errors', async 
 test('the reviewed JSON downloads with the edited date precision on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto('/people#cv');
+  await page.getByText('Dữ liệu mẫu (tùy chọn)', { exact: true }).click();
   await page.getByRole('button', { name: 'Dùng CV mẫu' }).click();
   await expect(page.getByLabel('Bắt đầu')).toHaveValue('09/2025');
   await page.getByLabel('Bắt đầu').fill('2025');

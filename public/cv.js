@@ -22,6 +22,7 @@ export const cvSchema = object({
 });
 
 export const uploadLimit = 5 * 1024 * 1024;
+export const geminiReadTimeout = 30_000;
 export const docxType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export const acceptedFiles = ['application/pdf', docxType, 'image/jpeg', 'image/png'];
 

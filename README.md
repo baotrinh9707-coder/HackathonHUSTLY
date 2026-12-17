@@ -46,7 +46,7 @@ Danh mục dùng một số cuộc thi công khai và dữ liệu mẫu. Đăng 
 
 Chọn **Find teammates / Tìm đồng đội** cạnh tên cuộc thi trong Pool. Cả khách và thành viên đều xem được người có hồ sơ công khai. Bộ lọc **Chưa đăng ký** chỉ trạng thái đăng ký HACK@HUSTLY do chủ hồ sơ khai báo. Mở một hồ sơ để xem kỹ năng, dự án và thời gian thực hiện. [Mở danh bạ local](http://127.0.0.1:4173/people#discover)
 
-1. Chọn **CV của tôi → Dùng CV mẫu → Lưu hồ sơ** để thử ngay. Bạn cũng có thể nhập tay hoặc nhập lại tệp JSON đã xuất.
+1. Trong **CV của tôi**, tải CV và chọn **Đọc bằng Gemini**, hoặc nhập tay. Nếu muốn thử bằng dữ liệu có sẵn, mở **Dữ liệu mẫu (tùy chọn) → Dùng CV mẫu** rồi chọn **Lưu hồ sơ**.
 2. Trong **Ghép CV**, xem điểm tương đồng và các kỹ năng, lĩnh vực trùng nhau. Vuốt trái để bỏ qua, vuốt phải để quan tâm, hoặc dùng hai nút trên thẻ. Khi thẻ đang được chọn, hai phím mũi tên cũng thực hiện được các thao tác này.
 3. Với CV mẫu Phương An, Hà My là hồ sơ mẫu khớp 100% và mô phỏng phản hồi khi bạn quan tâm. Xem kết quả trong **Kết nối**. Có thể thử luồng mẫu ngay khi CV còn riêng tư.
 4. Để mời một người dùng khác, cả hai lưu hồ sơ, bật **Hiển thị hồ sơ** và điền email. Người nhận xem **Kết nối → Lời mời đến**, rồi chọn **Đồng ý kết nối**. Lúc đó, mỗi bên mới xem được email của bên kia. Để thử bằng hai người trên một máy, dùng hai hồ sơ trình duyệt riêng cùng mở một địa chỉ local.
@@ -59,19 +59,20 @@ Tạo tệp `.env` bên cạnh `server.mjs` và điền khóa Gemini của bạn
 
 ~~~dotenv
 GEMINI_API_KEY=your_key_here
-GEMINI_MODEL=gemini-3.5-flash-lite
 ~~~
 
-Nếu server đang chạy, tải lại trang sau khi lưu `.env`. Trong **CV của tôi**, chọn CV dạng PDF, DOCX, PNG hoặc JPEG (tối đa 5 MB), rồi bấm **Đọc bằng Gemini** để gửi tệp cho Google. Kết quả là bản nháp có thể sửa trước khi lưu. Có thể đổi `GEMINI_MODEL` sang mô hình hỗ trợ tệp đầu vào và JSON Schema. [Tài liệu đọc tệp của Gemini](https://ai.google.dev/gemini-api/docs/document-processing) · [Đầu ra có cấu trúc](https://ai.google.dev/gemini-api/docs/structured-output)
+Nếu server đang chạy, tải lại trang sau khi lưu `.env`. Trong **CV của tôi**, chọn CV dạng PDF, DOCX, PNG hoặc JPEG (tối đa 5 MB), rồi bấm **Đọc bằng Gemini** để gửi tệp cho Google. Kết quả là bản nháp có thể sửa trước khi lưu. Luồng đọc CV dùng `gemini-3.5-flash-lite`. [Tài liệu đọc tệp của Gemini](https://ai.google.dev/gemini-api/docs/document-processing) · [Đầu ra có cấu trúc](https://ai.google.dev/gemini-api/docs/structured-output)
 
 - **Kỹ năng** lấy từ `Technical Skills` nếu CV có danh sách này. Nếu mục đó trống hoặc thiếu, Gemini dùng một mục kỹ năng tương đương.
 - **Lĩnh vực quan tâm** ưu tiên `Interests`, `Research Interests` hoặc mục tương đương. Nếu CV thiếu mục riêng, dùng `Core Expertise` hoặc `Chuyên môn`.
-- **Khi gặp `429` hoặc `503`**, server gửi lại tối đa hai lần bằng cùng khóa. Thời gian chờ tăng dần và tôn trọng `Retry-After` trong tổng thời hạn 60 giây. Nếu Gemini vẫn chưa trả kết quả, giao diện giữ bản nháp trước đó và hiện lỗi.
+- **Khi gặp `429` hoặc `503`**, server gửi lại tối đa hai lần bằng cùng khóa. Thời gian chờ tăng dần và tôn trọng `Retry-After` trong tổng thời hạn 30 giây. Bạn có thể chọn **Hủy đọc CV** trong lúc chờ. Nếu Gemini vẫn chưa trả kết quả, giao diện giữ bản nháp trước đó và hiện lỗi.
 - **Mô tả dự án quá dài** được rút gọn đến 600 ký tự khi điền bản nháp. Bạn có thể sửa lại trước khi lưu.
 
 Mốc thời gian kinh nghiệm và dự án dùng `{ "year": 2025, "month": 9, "day": null }` nếu CV chỉ ghi tháng 9/2025. Mốc chưa rõ để `null`. Mục đang thực hiện dùng `ongoing: true` và `end: null`. Chọn **Xem dữ liệu JSON → Tải CV dạng JSON** để xuất dữ liệu đã sửa. [Xem tệp CV JSON mẫu](public/sample-cv.json)
 
 Server gửi schema trích xuất trong `lib/cv-reader.js` và kiểm tra dữ liệu theo cấu trúc CV trong `public/cv.js` trước khi điền bản nháp. Bộ test dùng phản hồi Gemini mô phỏng để chạy được khi chưa cấu hình API key. CV mẫu, nhập tay, nhập JSON và ghép CV chạy được ngay.
+
+Luồng **Đọc bằng Gemini** chỉ cần tệp CV. `cv-mau.json` là dữ liệu mẫu để thử form. Tệp JSON đã xuất từ form có thể được nhập lại trực tiếp bằng **Nhập tệp JSON**.
 
 Server chỉ ghi hồ sơ đã xác nhận và lựa chọn ghép đội vào `.local-data/people.json`. Tệp CV gốc được xử lý trong bộ nhớ. Trình duyệt nhận diện chủ hồ sơ qua cookie riêng của bản local. Khi bỏ chọn hiển thị và lưu lại, hồ sơ rời danh bạ và các lời mời, kết nối cũ được gỡ.
 

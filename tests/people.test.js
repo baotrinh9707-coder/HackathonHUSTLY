@@ -4,7 +4,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkedDate, compareCvs, cvLimits, docxType, formatDate, normalizeCv, parseDate, uploadLimit } from '../public/cv.js';
-import { extractCv, geminiCvSchema, validateUpload } from '../lib/cv-reader.js';
+import { extractCv, geminiCvSchema, geminiModels, validateUpload } from '../lib/cv-reader.js';
 import { createPeopleStore } from '../lib/people-store.js';
 
 const sample = JSON.parse(readFileSync(new URL('../public/sample-cv.json', import.meta.url), 'utf8'));
@@ -44,7 +44,7 @@ test('Gemini receives an inline document and JSON schema and returns an editable
     assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/interactions');
     assert.equal(options.headers['x-goog-api-key'], 'test-only');
     const input = JSON.parse(options.body);
-    assert.equal(input.model, 'test-model');
+    assert.equal(input.model, 'gemini-3.5-flash-lite');
     assert.equal(input.store, false);
     assert.deepEqual(input.response_format, { type: 'text', mime_type: 'application/json', schema: geminiCvSchema });
     assert.equal(input.input[0].type, 'text');
@@ -52,7 +52,7 @@ test('Gemini receives an inline document and JSON schema and returns an editable
     return geminiReply({ ...sampleProfile, technicalSkills: [], otherSkills: sampleSkills,
       statedInterests: sampleInterests, coreExpertise: [] });
   };
-  assert.deepEqual(await extractCv(pdf, 'application/pdf', { key: 'test-only', model: 'test-model', fetchImpl }), sample);
+  assert.deepEqual(await extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl }), sample);
   assert.equal(calls, 1);
 });
 
@@ -63,12 +63,17 @@ test('Gemini matching uses Technical Skills and uses Core Expertise only when st
   const candidate = { skills: ['Python', 'SQL', 'PyTorch', 'TensorFlow', 'Scikit-learn', 'Docker'],
     interests: ['NLP', 'Consistency Models', 'Computer Vision'] };
   const lists = { technicalSkills: skills, otherSkills: ['ChromaDB'], statedInterests: [], coreExpertise: expertise };
-  const run = overrides => extractCv(pdf, 'application/pdf', { key: 'test-only', model: 'test-model',
+  const run = overrides => extractCv(pdf, 'application/pdf', { key: 'test-only',
     fetchImpl: async () => geminiReply({ ...sampleProfile, ...lists, ...overrides }) });
   const cv = await run({});
   assert.deepEqual(cv.skills, skills);
   assert.deepEqual(cv.interests, expertise);
   assert.equal(compareCvs(cv, candidate).score, 64);
+  const withProficiency = [...skills];
+  withProficiency.splice(0, 3, 'C++ (Basic)', 'Python (Intermediate)', 'SQL (Basic)');
+  const labeled = await run({ technicalSkills: withProficiency });
+  assert.deepEqual(labeled.skills, skills);
+  assert.equal(compareCvs(labeled, candidate).score, 64);
   assert.deepEqual((await run({ statedInterests: ['Robotics'] })).interests, ['Robotics']);
   assert.deepEqual((await run({ technicalSkills: [] })).skills, ['ChromaDB']);
 });
@@ -80,7 +85,7 @@ test('a long Gemini project description is shortened without rejecting the CV', 
     ...sampleProfile, experience: [...sample.experience, project],
     technicalSkills: sampleSkills, otherSkills: [], statedInterests: sampleInterests, coreExpertise: [],
   });
-  const cv = await extractCv(pdf, 'application/pdf', { key: 'test-only', model: 'test-model', fetchImpl });
+  const cv = await extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl });
   assert.deepEqual(cv.skills, sampleSkills);
   assert.deepEqual(cv.interests, sampleInterests);
   assert.deepEqual(cv.experience[0], sample.experience[0]);
@@ -103,7 +108,7 @@ test('Gemini ongoing entries with an end date and minor date quirks are normaliz
       technicalSkills: [...sampleSkills, null, ''], otherSkills: [], statedInterests: sampleInterests, coreExpertise: [],
     }) + '\n```' }] }],
   });
-  const cv = await extractCv(pdf, 'application/pdf', { key: 'test-only', model: 'test-model', fetchImpl });
+  const cv = await extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl });
   assert.equal(cv.summary, '');
   assert.deepEqual(cv.skills, sampleSkills);
   assert.equal(cv.experience.length, 2);
@@ -124,9 +129,22 @@ test('Gemini retries overload twice and keeps the same request until it succeeds
     return geminiReply({ ...sampleProfile, technicalSkills: sampleSkills, otherSkills: [],
       statedInterests: sampleInterests, coreExpertise: [] });
   };
-  assert.deepEqual(await extractCv(pdf, 'application/pdf', { key: 'test-only', model: 'test-model', fetchImpl }), sample);
+  assert.deepEqual(await extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl }), sample);
   assert.equal(requests.length, 3);
   assert.ok(requests.every(request => request === requests[0]));
+});
+
+test('Gemini switches to the fallback model when the first model stays overloaded', async () => {
+  const models = [];
+  const fetchImpl = async (_, options) => {
+    const { model } = JSON.parse(options.body);
+    models.push(model);
+    if (model === geminiModels[0]) return new Response(null, { status: 503 });
+    return geminiReply({ ...sampleProfile, technicalSkills: sampleSkills, otherSkills: [],
+      statedInterests: sampleInterests, coreExpertise: [] });
+  };
+  assert.deepEqual(await extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl }), sample);
+  assert.deepEqual(models, [geminiModels[0], geminiModels[0], geminiModels[0], geminiModels[1]]);
 });
 
 test('Gemini stops after repeated overload and skips retries that exceed its deadline', async () => {
@@ -136,13 +154,33 @@ test('Gemini stops after repeated overload and skips retries that exceed its dea
     return new Response(null, { status: 503 });
   };
   await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl }), { status: 503 });
-  assert.equal(attempts, 3);
+  assert.equal(attempts, 3 * geminiModels.length);
   attempts = 0;
   const busy = async () => {
     attempts++;
     return new Response(null, { status: 429, headers: { 'Retry-After': '120' } });
   };
-  await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl: busy }), { status: 429 });
+  await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl: busy }), {
+    status: 429, message: /sau 120 giây/,
+  });
+  assert.equal(attempts, geminiModels.length);
+});
+
+test('Gemini distinguishes a timeout and stops retries when the client disconnects', async () => {
+  const expired = async () => { throw new DOMException('Deadline expired', 'TimeoutError'); };
+  await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test-only', fetchImpl: expired }), { status: 504 });
+
+  const client = new AbortController();
+  let attempts = 0;
+  const interrupted = async (_, request) => {
+    attempts++;
+    client.abort();
+    assert.equal(request.signal.aborted, true);
+    return new Response(null, { status: 503 });
+  };
+  await assert.rejects(extractCv(pdf, 'application/pdf', {
+    key: 'test-only', clientSignal: client.signal, fetchImpl: interrupted,
+  }), { status: 502 });
   assert.equal(attempts, 1);
 });
 
@@ -156,7 +194,7 @@ test('CV reader rejects invalid files, missing configuration and unreadable upst
   assert.doesNotThrow(() => validateUpload(Buffer.from('PK\x03\x04word/document.xml'), docxType));
   await assert.rejects(extractCv(pdf, 'application/pdf', {}), { status: 503 });
   for (const [reply, status] of [[new Response(null, { status: 403 }), 502], [Response.json({ steps: [] }), 422]]) {
-    await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test', model: 'test', fetchImpl: async () => reply }), { status });
+    await assert.rejects(extractCv(pdf, 'application/pdf', { key: 'test', fetchImpl: async () => reply }), { status });
   }
 });
 

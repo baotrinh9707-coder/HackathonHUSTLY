@@ -109,7 +109,7 @@ async function handlePeople(req, res, path) {
     if (!allowedOrigin(req)) throw new PeopleError(403, 'Nguồn yêu cầu không hợp lệ.');
     const owner = ownerKey(req, res);
     const envFile = await readLocalEnv();
-    const gemini = { key: process.env.GEMINI_API_KEY ?? envFile.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || envFile.GEMINI_MODEL || 'gemini-3.5-flash-lite' };
+    const gemini = { key: process.env.GEMINI_API_KEY ?? envFile.GEMINI_API_KEY };
     if (path === '/api/people' && req.method === 'GET') {
       return json(res, 200, { ...peopleStore.view(owner), geminiEnabled: Boolean(gemini.key) });
     }
@@ -118,11 +118,19 @@ async function handlePeople(req, res, path) {
     if (path === '/api/people/parse') {
       if (!acceptedFiles.includes(type)) throw new PeopleError(415, 'Chọn CV dạng PDF, DOCX, PNG hoặc JPEG.');
       if (activeCvReads >= 2) throw new PeopleError(429, 'Đang đọc CV khác. Hãy thử lại sau.');
+      const client = new AbortController();
+      const onClose = () => client.abort();
+      res.once('close', onClose);
       activeCvReads++;
       try {
         const bytes = await readBody(req, uploadLimit);
-        return json(res, 200, { cv: await extractCv(bytes, type, gemini), source: 'gemini' });
-      } finally { activeCvReads--; }
+        const cv = await extractCv(bytes, type, { ...gemini, clientSignal: client.signal });
+        if (!res.destroyed) return json(res, 200, { cv, source: 'gemini' });
+      } finally {
+        res.off('close', onClose);
+        activeCvReads--;
+      }
+      return;
     }
     if (type !== 'application/json') throw new PeopleError(415, 'Yêu cầu cần có dạng JSON.');
     const body = await readJSON(req, 128 * 1024);
@@ -131,6 +139,7 @@ async function handlePeople(req, res, path) {
     else return json(res, 404, { error: 'Not found' });
     return json(res, 200, { ...peopleStore.view(owner), geminiEnabled: Boolean(gemini.key) });
   } catch (error) {
+    if (res.destroyed) return;
     return json(res, error instanceof PeopleError ? error.status : 500,
       { error: error instanceof PeopleError ? error.message : 'Chưa lưu hoặc tải được dữ liệu. Hãy thử lại.' });
   }
