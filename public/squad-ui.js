@@ -205,7 +205,7 @@ export function renderSquadBuilderSection(contest, peopleData, { peopleHref = '/
       </div>
       <div class="squad-ai-bar">
         <button type="button" class="site-btn primary" data-squad-analyze="${esc(contest.slug)}">${draw('sparkles')} Phân tích đội hình bằng Gemini</button>
-        <a class="site-btn" href="${esc(peopleHref)}#match">${draw('users')} Xem thêm ứng viên trong /people</a>
+        ${peopleHref.startsWith('#') ? '' : `<a class="site-btn" href="${esc(peopleHref.includes('#') ? peopleHref : peopleHref + '#match')}">${draw('users')} Xem thêm ứng viên trong /people</a>`}
       </div>
       <div class="squad-ai-result" aria-live="polite">
         ${analysis ? renderAnalysisHtml(analysis) : ''}

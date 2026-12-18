@@ -32,7 +32,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--accent, #ea580c);
+  color: #f05a36;
   margin-bottom: 4px;
 }
 
@@ -69,12 +69,12 @@
 }
 
 .squad-pill:hover {
-  border-color: var(--accent, #ea580c);
+  border-color: #f05a36;
 }
 
 .squad-pill.active {
-  background: var(--accent, #ea580c);
-  border-color: var(--accent, #ea580c);
+  background: #f05a36;
+  border-color: #f05a36;
   color: #ffffff;
 }
 
@@ -112,8 +112,8 @@
   padding: 2px 8px;
   border-radius: 999px;
   font-weight: 700;
-  background: rgba(234, 88, 12, 0.14);
-  color: var(--accent, #ea580c);
+  background: rgba(240, 90, 54, 0.14);
+  color: #f05a36;
 }
 
 .squad-solo-count,
