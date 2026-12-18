@@ -72,7 +72,9 @@ test('analyzeSquadWithGemini requires GEMINI_API_KEY and parses structured Gemin
   };
   const result = await analyzeSquadWithGemini(payload, {
     key: 'test-key',
-    fetchImpl: async () => new Response(JSON.stringify({ outputs: [{ type: 'text', text: JSON.stringify(mockJson) }] }), {
+    fetchImpl: async () => new Response(JSON.stringify({
+      steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(mockJson) }] }],
+    }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     }),
