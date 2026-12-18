@@ -8,6 +8,7 @@ import {normalizeDraft,questions,reviewSample,validateReview} from './public/che
 import { uploadLimit, acceptedFiles } from './public/cv.js';
 import { poolPath as pool } from './public/data.js';
 import { extractBrief, extractCv } from './lib/cv-reader.js';
+import { analyzeSquadWithGemini } from './lib/squad-ai.js';
 import { createPeopleStore, ownerKey, PeopleError } from './lib/people-store.js';
 
 async function readLocalEnv() {
@@ -110,7 +111,8 @@ async function handleReview(req,res) {
 async function handlePeople(req, res, path) {
   try {
     if (!allowedOrigin(req)) throw new PeopleError(403, 'Nguồn yêu cầu không hợp lệ.');
-    const owner = ownerKey(req, res);
+    const usesProfile = ['/api/people', '/api/people/profile', '/api/people/choice'].includes(path);
+    const owner = usesProfile ? ownerKey(req, res) : null;
     const envFile = await readLocalEnv();
     const gemini = { key: process.env.GEMINI_API_KEY ?? envFile.GEMINI_API_KEY };
     if (path === '/api/people' && req.method === 'GET') {
@@ -142,6 +144,18 @@ async function handlePeople(req, res, path) {
     const body = await readJSON(req, 128 * 1024);
     if (path === '/api/people/profile') peopleStore.saveProfile(owner, body);
     else if (path === '/api/people/choice') peopleStore.choose(owner, body?.id, body?.choice);
+    else if (path === '/api/squad/analyze') {
+      const client = new AbortController();
+      const onClose = () => client.abort();
+      res.once('close', onClose);
+      try {
+        const analysis = await analyzeSquadWithGemini(body, { ...gemini, clientSignal: client.signal });
+        if (!res.destroyed) return json(res, 200, { analysis });
+      } finally {
+        res.off('close', onClose);
+      }
+      return;
+    }
     else return json(res, 404, { error: 'Not found' });
     return json(res, 200, { ...peopleStore.view(owner), geminiEnabled: Boolean(gemini.key) });
   } catch (error) {
@@ -156,7 +170,7 @@ const server=createServer(async(req,res)=>{
   let path;
   try { path=decodeURIComponent(new URL(req.url,'http://localhost').pathname); }
   catch { return json(res,400,{error:'Invalid URL'}); }
-  if (path === '/api/people' || path.startsWith('/api/people/') || path === '/api/competitions/parse') return handlePeople(req, res, path);
+  if (path === '/api/people' || path.startsWith('/api/people/') || path === '/api/competitions/parse' || path === '/api/squad/analyze') return handlePeople(req, res, path);
   if (path==='/api/check-mode'&&req.method==='GET') return json(res,200,{mode:usingAI?'ai':'demo'});
   if (path==='/api/review'&&req.method==='POST') return handleReview(req,res);
   if (!['GET','HEAD'].includes(req.method)) return json(res,405,{error:'Method not allowed'});

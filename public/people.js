@@ -2,6 +2,17 @@ import { draw, escape, setupThemeControl } from './ui.js';
 import { fold, formatDate } from './cv.js';
 import { mountCvEditor } from './cv-editor.js';
 import { poolPath, sitePath, tabs } from './data.js';
+import { contests } from './site-data.js';
+import { buildSquadForContest } from './matching.js';
+import {
+  getActiveProfile,
+  getQuickRole,
+  inviteTeammate,
+  renderAnalysisHtml,
+  renderSquadBuilderSection,
+  requestSquadAnalysis,
+  setQuickRole,
+} from './squad-ui.js';
 
 const find = selector => document.querySelector(selector);
 const view = find('#people-view');
@@ -20,6 +31,8 @@ let revision = 0;
 let editorMounted = false;
 
 const entry = new URLSearchParams(location.search);
+const openContests = contests.filter(c => c.status !== 'Completed');
+let selectedContestSlug = openContests.some(c => c.slug === entry.get('contest')) ? entry.get('contest') : 'mit-50k';
 const member = entry.get('member') === '1';
 const validTabs = [...tabs.map(([id]) => id), 'coming-soon', ...(member ? ['myTeam'] : [])];
 const tab = validTabs.includes(entry.get('tab')) ? entry.get('tab') : (member ? 'myTeam' : 'teams');
@@ -110,17 +123,31 @@ function contactAction(person) {
   return choiceButton(person, 'like', person.incoming ? 'Đồng ý kết nối' : 'Quan tâm', 'heart', 'primary');
 }
 
+function squadBuilderBlock() {
+  const contest = openContests.find(c => c.slug === selectedContestSlug) ?? openContests[0];
+  if (!contest) return '';
+  return `<div class="people-squad-wrap">
+    <div class="people-contest-bar">
+      <label for="people-contest-select">Ghép đội bổ trợ cho cuộc thi:</label>
+      <select id="people-contest-select">
+        ${openContests.map(c => `<option value="${escape(c.slug)}" ${c.slug === contest.slug ? 'selected' : ''}>${escape(c.title)} (${escape(c.team || '2–4')})</option>`).join('')}
+      </select>
+    </div>
+    ${renderSquadBuilderSection(contest, data, { peopleHref: '#match', compact: true })}
+  </div>`;
+}
+
 function deck() {
   const header = '<div class="section-title"><div><h2>Ghép CV</h2><p>Hồ sơ có nhiều kỹ năng và lĩnh vực chung xuất hiện trước.</p></div></div>';
   if (!data.me) {
-    view.innerHTML = header + `<div class="empty-state">${draw('layers')}<h3>Thêm CV để xem người hợp với bạn</h3><p>Bạn có thể tải CV, nhập tay hoặc thử với CV mẫu.</p>${cvLink()}</div>`;
+    view.innerHTML = header + `<div class="empty-state">${draw('layers')}<h3>Thêm CV để xem người hợp với bạn</h3><p>Bạn có thể tải CV, nhập tay hoặc thử với CV mẫu.</p>${cvLink()}</div>` + squadBuilderBlock();
     return;
   }
   const deckPeople = data.people.filter(p => !p.choice);
   const p = deckPeople[0];
   const undo = lastSkipped && personById(lastSkipped)?.choice === 'pass' ? choiceButton(personById(lastSkipped), 'clear', 'Hoàn tác bỏ qua', 'rotate-ccw', 'compact') : '';
   if (!p) {
-    view.innerHTML = header + `<div class="empty-state">${draw('check')}<h3>Đã xem hết gợi ý hiện tại</h3><p>Gợi ý mới xuất hiện khi có thêm hồ sơ công khai.</p><div class="actions"><a href="#connections" class="button primary">Xem kết nối</a>${undo}</div></div>`;
+    view.innerHTML = header + `<div class="empty-state">${draw('check')}<h3>Đã xem hết gợi ý hiện tại</h3><p>Gợi ý mới xuất hiện khi có thêm hồ sơ công khai.</p><div class="actions"><a href="#connections" class="button primary">Xem kết nối</a>${undo}</div></div>` + squadBuilderBlock();
     return;
   }
   view.innerHTML = header + `<div class="deck-layout">
@@ -133,7 +160,7 @@ function deck() {
     <aside class="deck-aside"><span class="queue-count">${deckPeople.length} hồ sơ chờ xem</span>${commonPoints(p)}
       <p class="hint">Vuốt trái để bỏ qua, vuốt phải để quan tâm. Hai bên cùng quan tâm sẽ mở email liên hệ.</p>
       ${p.demoReply ? '<p class="hint">Hồ sơ mẫu này sẽ phản hồi khi bạn chọn Quan tâm.</p>' : ''}${undo}</aside>
-  </div>`;
+  </div>` + squadBuilderBlock();
   const card = view.querySelector('.swipe-card');
   const act = direction => {
     if (direction === 'like' && !data.me.listed && !p.sample) { location.hash = 'cv'; return; }
@@ -274,7 +301,51 @@ function render() {
   if (page === 'connections') connections();
 }
 
-document.addEventListener('click', event => {
+document.addEventListener('change', event => {
+  if (event.target.id === 'people-contest-select') {
+    selectedContestSlug = event.target.value;
+    deck();
+  }
+});
+document.addEventListener('click', async event => {
+  const roleBtn = event.target.closest('[data-squad-role]');
+  if (roleBtn) {
+    setQuickRole(roleBtn.dataset.squadRole);
+    deck();
+    return;
+  }
+  const inviteBtn = event.target.closest('[data-squad-invite]');
+  if (inviteBtn) {
+    inviteBtn.disabled = true;
+    try {
+      data = await inviteTeammate(inviteBtn.dataset.squadInvite, getQuickRole() || 'tech', inviteBtn.dataset.contestSlug);
+      notice.textContent = 'Đã gửi lời mời ghép đội.';
+      render();
+    } catch (error) {
+      inviteBtn.disabled = false;
+      notice.textContent = error.message || 'Không thể gửi lời mời.';
+    }
+    return;
+  }
+  const analyzeBtn = event.target.closest('[data-squad-analyze]');
+  if (analyzeBtn) {
+    const contest = openContests.find(c => c.slug === analyzeBtn.dataset.squadAnalyze);
+    const profile = getActiveProfile(data);
+    if (!contest || !profile) return;
+    const squad = buildSquadForContest(contest, profile, data.people ?? []);
+    const resultBox = analyzeBtn.closest('.squad-builder')?.querySelector('.squad-ai-result');
+    analyzeBtn.disabled = true;
+    if (resultBox) resultBox.innerHTML = '<p class="squad-loading">Đang phân tích đội hình bằng Gemini…</p>';
+    try {
+      const analysis = await requestSquadAnalysis(contest, squad, profile);
+      if (resultBox) resultBox.innerHTML = renderAnalysisHtml(analysis);
+    } catch (error) {
+      if (resultBox) resultBox.innerHTML = `<p class="squad-error" role="alert">${escape(error.message)}</p>`;
+    } finally {
+      analyzeBtn.disabled = false;
+    }
+    return;
+  }
   const button = event.target.closest('button');
   if (button?.hasAttribute('data-dismiss') || event.target === dialog) dialog.close();
   else if (button?.dataset.profile) showProfile(button.dataset.profile);

@@ -2,6 +2,18 @@ import {poolPath, briefUrl, eventUrl, sitePath, tabs, announcements, rounds, ski
 import {draw, escape, read, save, countdown, linkify} from './ui.js';
 import {renderCheck, setupCheck} from './submission.js';
 import {translate} from './vi.js';
+import {contests as siteContests} from './site-data.js';
+import {buildSquadForContest} from './matching.js';
+import {
+  getActiveProfile,
+  getQuickRole,
+  inviteTeammate,
+  loadPeopleData,
+  renderAnalysisHtml,
+  renderSquadBuilderSection,
+  requestSquadAnalysis,
+  setQuickRole,
+} from './squad-ui.js';
 import {
   demoTeam, roundParticipation, memberAnnouncements, memberTopic, unreadNewsIds, unreadTopicIds,
   markMemberRead, localTopics, topicComments, memberLikes, toggleMemberLike, addMemberTopic,
@@ -101,6 +113,18 @@ function render() {
   localize(app);
   updateHeaderClock();
   renderOverlays();
+  hydratePoolSquad();
+}
+const poolHackContest = siteContests.find(c => c.slug === eventUrl.slice(3)) ?? siteContests[0];
+let poolPeopleCache = null;
+async function hydratePoolSquad(force = false) {
+  const mount = app.querySelector('#pool-squad-mount');
+  if (!mount) return;
+  poolPeopleCache = await loadPeopleData(force);
+  mount.innerHTML = renderSquadBuilderSection(poolHackContest, poolPeopleCache, {
+    peopleHref: sitePath('/people', { member: isMember, tab: state.tab, contest: poolHackContest.slug }),
+    compact: true,
+  });
 }
 function localize(element) {
   if (state.lang==='vi') translate(element);
@@ -157,7 +181,7 @@ function teamResults() {
 }
 function teamsPanel() {
   const active = Object.entries(state.filters).filter(([key,value]) => key==='skills'?value.length:value!==filterDefaults[key]).length + Number(state.registration!=='All');
-  return '<section class="teams column"><div class="section-heading"><h2>All teams in the pool</h2><p id="team-count">'+filterTeams().length+' of '+poolTeams.length+' teams</p></div>'+
+  return '<section class="teams column"><div id="pool-squad-mount"></div><div class="section-heading"><h2>All teams in the pool</h2><p id="team-count">'+filterTeams().length+' of '+poolTeams.length+' teams</p></div>'+
     search('Search teams',state.teamQuery,'teams')+'<div class="filter-bar"><div class="segments">'+registrationOptions.map(x=>pill(x,'registration',x,x===state.registration)).join('')+
     '</div><button class="pill filter" data-action="filter">'+draw('list-filter')+' Filter'+(active?' <span>'+active+'</span>':'')+'</button></div>'+
     '<div id="team-results">'+teamResults()+'</div></section>';
@@ -454,7 +478,43 @@ const actions = {
 Object.keys(optionGroups).forEach(k=>actions['filter-'+k]=v=>{state.filterDraft[k]=v;refreshFilter();});
 
 if (!isDemo) {
-  document.addEventListener('click',event=>{
+  document.addEventListener('click', async event=>{
+    const roleBtn = event.target.closest('[data-squad-role]');
+    if (roleBtn) {
+      setQuickRole(roleBtn.dataset.squadRole);
+      await hydratePoolSquad();
+      return;
+    }
+    const inviteBtn = event.target.closest('[data-squad-invite]');
+    if (inviteBtn) {
+      inviteBtn.disabled = true;
+      try {
+        poolPeopleCache = await inviteTeammate(inviteBtn.dataset.squadInvite, getQuickRole() || 'tech', inviteBtn.dataset.contestSlug);
+        await hydratePoolSquad();
+      } catch {
+        inviteBtn.disabled = false;
+      }
+      return;
+    }
+    const analyzeBtn = event.target.closest('[data-squad-analyze]');
+    if (analyzeBtn) {
+      const peopleData = poolPeopleCache ?? await loadPeopleData();
+      const profile = getActiveProfile(peopleData);
+      if (!profile) return;
+      const squad = buildSquadForContest(poolHackContest, profile, peopleData.people ?? []);
+      const resultBox = analyzeBtn.closest('.squad-builder')?.querySelector('.squad-ai-result');
+      analyzeBtn.disabled = true;
+      if (resultBox) resultBox.innerHTML = '<p class="squad-loading">Đang phân tích đội hình bằng Gemini…</p>';
+      try {
+        const analysis = await requestSquadAnalysis(poolHackContest, squad, profile);
+        if (resultBox) resultBox.innerHTML = renderAnalysisHtml(analysis);
+      } catch (error) {
+        if (resultBox) resultBox.innerHTML = `<p class="squad-error" role="alert">${escape(error.message)}</p>`;
+      } finally {
+        analyzeBtn.disabled = false;
+      }
+      return;
+    }
     const target=event.target.closest('[data-action]');
     if (target?.dataset.action==='backdrop' && target!==event.target) return;
     if (target?.dataset.action==='like') actions.like(target.dataset.value,target);

@@ -1,0 +1,261 @@
+.squad-rec-strip,
+.squad-builder {
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--card, #ffffff));
+  margin-bottom: 18px;
+}
+
+.squad-builder {
+  margin-top: 20px;
+}
+
+.squad-builder.compact {
+  padding: 16px;
+}
+
+.squad-rec-head,
+.squad-builder-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.squad-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f05a36;
+  margin-bottom: 4px;
+}
+
+.squad-rec-head h2,
+.squad-builder-head h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.squad-builder-head p,
+.squad-empty-hint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted, #64748b);
+}
+
+.squad-role-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.squad-pill {
+  border: 1px solid var(--border, #cbd5e1);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.squad-pill:hover {
+  border-color: #f05a36;
+}
+
+.squad-pill.active {
+  background: #f05a36;
+  border-color: #f05a36;
+  color: #ffffff;
+}
+
+.squad-rec-grid,
+.squad-members-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.squad-rec-item,
+.squad-member-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface-alt, rgba(148, 163, 184, 0.06));
+}
+
+.squad-rec-top,
+.squad-member-top,
+.squad-rec-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.squad-score {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+  background: rgba(240, 90, 54, 0.14);
+  color: #f05a36;
+}
+
+.squad-solo-count,
+.squad-member-role {
+  color: var(--muted, #64748b);
+  font-size: 13px;
+  margin: 0;
+}
+
+.squad-rec-item h3,
+.squad-member-card h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.squad-rec-item p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted, #64748b);
+  flex: 1;
+}
+
+.squad-coverage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.squad-role-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(59, 130, 246, 0.12);
+  color: #2563eb;
+}
+
+.squad-fit-total {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.squad-reasons {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+  color: var(--muted, #64748b);
+}
+
+.squad-member-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.squad-member-skills span {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.squad-member-actions {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.squad-connected {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #16a34a;
+}
+
+.squad-ai-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.squad-analysis-box {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(234, 88, 12, 0.3);
+  background: rgba(234, 88, 12, 0.06);
+  font-size: 13.5px;
+}
+
+.squad-analysis-box h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.squad-analysis-box ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+
+.squad-loading {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted, #64748b);
+}
+
+.squad-error {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #dc2626;
+}
+
+.people-squad-wrap {
+  margin-top: 24px;
+}
+
+.people-contest-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.people-contest-bar select {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--surface, #ffffff);
+  color: inherit;
+  font: inherit;
+}
