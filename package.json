@@ -13,7 +13,8 @@
     "test:visual": "node scripts/compare-visuals.mjs"
   },
   "dependencies": {
-    "lucide": "^1.93.0"
+    "lucide": "^1.93.0",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

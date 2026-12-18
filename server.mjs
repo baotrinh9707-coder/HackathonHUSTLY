@@ -9,7 +9,7 @@ import { uploadLimit, acceptedFiles } from './public/cv.js';
 import { poolPath as pool } from './public/data.js';
 import { extractBrief, extractCv } from './lib/cv-reader.js';
 import { analyzeSquadWithGemini } from './lib/squad-ai.js';
-import { createPeopleStore, ownerKey, PeopleError } from './lib/people-store.js';
+import { createPeopleStore, createPostgresPeopleStore, ownerKey, PeopleError } from './lib/people-store.js';
 
 async function readLocalEnv() {
   try { return parseEnv(await readFile(new URL('./.env', import.meta.url), 'utf8')); }
@@ -31,10 +31,13 @@ const model=process.env.OPENAI_MODEL ?? startupEnv.OPENAI_MODEL;
 const apiKey=process.env.OPENAI_API_KEY ?? startupEnv.OPENAI_API_KEY;
 let reviewInFlight=false;
 const usingAI=Boolean(apiKey&&model);
-const host=process.env.HOST || '127.0.0.1';
+const host=process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const port=Number(process.env.PORT || 4173);
 const maxSize=32000;
-const peopleStore = createPeopleStore(process.env.HUSTLY_PEOPLE_FILE || fileURLToPath(new URL('./.local-data/people.json', import.meta.url)));
+const databaseUrl = process.env.DATABASE_URL ?? startupEnv.DATABASE_URL;
+const peopleStore = databaseUrl
+  ? createPostgresPeopleStore(databaseUrl)
+  : createPeopleStore(process.env.HUSTLY_PEOPLE_FILE || fileURLToPath(new URL('./.local-data/people.json', import.meta.url)));
 let activeCvReads = 0;
 
 function json(res,status,data) {
@@ -116,7 +119,7 @@ async function handlePeople(req, res, path) {
     const envFile = await readLocalEnv();
     const gemini = { key: process.env.GEMINI_API_KEY ?? envFile.GEMINI_API_KEY };
     if (path === '/api/people' && req.method === 'GET') {
-      return json(res, 200, { ...peopleStore.view(owner), geminiEnabled: Boolean(gemini.key) });
+      return json(res, 200, { ...(await peopleStore.view(owner)), geminiEnabled: Boolean(gemini.key), storeMode: peopleStore.mode });
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed' });
     const type = req.headers['content-type']?.split(';')[0].trim().toLowerCase();
@@ -142,8 +145,8 @@ async function handlePeople(req, res, path) {
     }
     if (type !== 'application/json') throw new PeopleError(415, 'Yêu cầu cần có dạng JSON.');
     const body = await readJSON(req, 128 * 1024);
-    if (path === '/api/people/profile') peopleStore.saveProfile(owner, body);
-    else if (path === '/api/people/choice') peopleStore.choose(owner, body?.id, body?.choice);
+    if (path === '/api/people/profile') await peopleStore.saveProfile(owner, body);
+    else if (path === '/api/people/choice') await peopleStore.choose(owner, body?.id, body?.choice);
     else if (path === '/api/squad/analyze') {
       const client = new AbortController();
       const onClose = () => client.abort();
@@ -157,7 +160,7 @@ async function handlePeople(req, res, path) {
       return;
     }
     else return json(res, 404, { error: 'Not found' });
-    return json(res, 200, { ...peopleStore.view(owner), geminiEnabled: Boolean(gemini.key) });
+    return json(res, 200, { ...(await peopleStore.view(owner)), geminiEnabled: Boolean(gemini.key), storeMode: peopleStore.mode });
   } catch (error) {
     if (res.destroyed) return;
     if (error instanceof PeopleError && Number.isSafeInteger(error.retryAfter)) res.setHeader('Retry-After', String(error.retryAfter));
@@ -170,6 +173,10 @@ const server=createServer(async(req,res)=>{
   let path;
   try { path=decodeURIComponent(new URL(req.url,'http://localhost').pathname); }
   catch { return json(res,400,{error:'Invalid URL'}); }
+  if (path === '/api/health' && req.method === 'GET') {
+    const dbOk = peopleStore.ping ? await peopleStore.ping().catch(() => false) : true;
+    return json(res, dbOk ? 200 : 503, { ok: dbOk, store: peopleStore.mode, geminiEnabled: Boolean(process.env.GEMINI_API_KEY ?? startupEnv.GEMINI_API_KEY) });
+  }
   if (path === '/api/people' || path.startsWith('/api/people/') || path === '/api/competitions/parse' || path === '/api/squad/analyze') return handlePeople(req, res, path);
   if (path==='/api/check-mode'&&req.method==='GET') return json(res,200,{mode:usingAI?'ai':'demo'});
   if (path==='/api/review'&&req.method==='POST') return handleReview(req,res);
