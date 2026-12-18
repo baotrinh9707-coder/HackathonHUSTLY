@@ -1,5 +1,6 @@
 import { briefUrl, rounds } from './data.js';
 import { draw, escape, read, save } from './ui.js';
+import { teamChatLink, joinedTeams } from './mail-entry.js';
 
 const roster = [
   { name: 'Mai Sample', role: 'Captain', skills: 'Product design' },
@@ -115,9 +116,10 @@ export function myTeamPanel() {
     '<small>' + member.role + '</small>' + draw('chevron-right') + '</button></li>').join('');
 
   return '<section class="member-workspace"><header><h2>Team workspace</h2><p>Review your registration, roster and round status.</p></header>' +
+    joinedTeams(true) +
     '<div class="member-grid"><article class="member-card member-profile-card"><div class="member-card-head"><h3>Team profile</h3><span class="member-status">Roster locked</span></div>' +
     '<strong class="member-team-name">' + demoTeam.name + '</strong><p>' + demoTeam.motto + '</p>' +
-    '<div class="member-actions"><button class="member-button primary" data-action="member-registration">View registration</button>' +
+    '<div class="member-actions">' + teamChatLink('studio') + '<button class="member-button primary" data-action="member-registration">View registration</button>' +
     '<button class="member-button" data-action="member-team">View in Teams</button></div></article>' +
     '<article class="member-card"><h3>Members</h3><ul class="member-list">' + members + '</ul></article>' +
     '<article class="member-card"><h3>Our journey</h3><ul class="member-list">' + stages + '</ul></article>' +

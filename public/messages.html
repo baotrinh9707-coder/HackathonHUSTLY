@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#111319">
+  <title>Tin nhắn · Hustly Space</title>
+  <link rel="icon" href="/assets/discovery/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/messages.css">
+</head>
+<body>
+  <header class="mast">
+    <a id="home" href="/"><img src="/assets/discovery/logo.svg" alt="Hustly Space"></a>
+    <nav aria-label="Điều hướng chính"></nav>
+    <button type="button" class="tool" id="theme" aria-label="Đổi giao diện sáng tối" title="Đổi giao diện sáng tối"></button>
+    <a id="account" aria-label="Hồ sơ của tôi"></a>
+  </header>
+  <div id="status" role="status"></div>
+  <main>
+    <section class="inbox" aria-labelledby="inbox-title">
+      <div class="inbox-tools">
+        <div class="inbox-title">
+          <h1 id="inbox-title">Tin nhắn</h1>
+          <button class="tool" data-action="new" aria-label="Tin nhắn mới" title="Tin nhắn mới" data-icon="square-pen" disabled></button>
+        </div>
+        <label class="searchbox">
+          <span data-icon="search"></span>
+          <input id="search" type="search" autocomplete="off" aria-label="Tìm cuộc trò chuyện hoặc người" placeholder="Tìm người hoặc nhóm" disabled>
+        </label>
+      </div>
+      <div class="scroll" id="contacts">
+        <p class="hint" role="status">Đang tải hộp thư…</p>
+      </div>
+    </section>
+    <section id="room" aria-label="Cuộc trò chuyện">
+      <div id="room-heading"></div>
+      <div class="history">
+        <div id="log" class="scroll" role="log" aria-label="Tin nhắn" tabindex="0"></div>
+        <button class="jump" data-action="latest" hidden></button>
+      </div>
+      <form id="composer" hidden>
+        <div id="emoji" role="group" aria-label="Biểu tượng cảm xúc" hidden></div>
+        <div class="write">
+          <button type="button" class="tool" aria-label="Biểu tượng cảm xúc" aria-expanded="false" aria-controls="emoji" data-action="emoji" data-icon="smile"></button>
+          <textarea rows="1" aria-label="Nhập tin nhắn" aria-describedby="send-hint" id="message" maxlength="2000" placeholder="Nhập tin nhắn…"></textarea>
+          <span id="remaining" hidden></span>
+          <button type="submit" class="tool" id="send" aria-label="Gửi tin nhắn" title="Gửi tin nhắn" data-icon="send-horizontal" disabled></button>
+        </div>
+        <small id="send-hint">Enter để gửi · Shift + Enter để xuống dòng</small>
+      </form>
+      <p class="hint" id="unavailable" hidden>Người này hiện không nhận tin nhắn.</p>
+    </section>
+    <aside class="scroll" id="details" aria-label="Thông tin người nhận" hidden></aside>
+  </main>
+  <dialog id="popup" aria-labelledby="popup-title"></dialog>
+  <script type="module" src="/messages.js"></script>
+</body>
+</html>

@@ -1,7 +1,9 @@
 import { draw, escape as esc, read, setupThemeControl } from './ui.js';
 import { eventUrl, poolPath } from './data.js';
-import { acceptedFiles, uploadLimit } from './cv.js';
-import { href, lang, scoped, localProfile, ownedEvents, storeChecked, picture } from './session.js';
+import { acceptedFiles, uploadLimit, fold } from './cv.js';
+import { href, lang, scoped, localProfile, ownedEvents, storeChecked, picture, member, role } from './session.js';
+import { noticeFeed, teamChatLink } from './mail-entry.js';
+import { loadMail, memberTag, saveRegistration } from './mail-api.js';
 
 const route = (item, view) => '/competition/' + (item.id || item.slug) + '/' + view;
 const field = (name, title, type = 'text', attributes = 'required') =>
@@ -10,10 +12,17 @@ const select = (name, title, options) =>
   `<label>${title}<select name="${name}" required><option value="">Chọn…</option>${options.map(s=>`<option>${esc(s)}</option>`).join('')}</select></label>`;
 const paragraph = (name, title) => `<label>${title}<textarea name="${name}" maxlength="5000" rows="4" required></textarea></label>`;
 const localDay = () => new Date().toLocaleDateString('sv-SE');
+export function organizerRole(item) {
+  if (item.slug === eventUrl.slice(3)) return 'admin';
+  return ['member', 'admin'].find(account =>
+    read(account === 'admin' ? 'hosted-events-admin' : 'hosted-events', []).some(event => event.slug === item.slug));
+}
+
 export function registrationLink(item) {
   if (item.slug === eventUrl.slice(3)) return `<a class="site-btn primary" href="${href(poolPath)}">Vào Pool</a>`;
   if (!item.id) return `<a class="site-btn primary" href="${href('/people')}">Tìm đồng đội</a>`;
-  return `${item.status === 'Open' ? `<a class="site-btn primary" href="${href(route(item,'apply'))}">${lang('Đăng ký','Register')}</a>` : ''}
+  const saved = member && read(scoped('registrations'), {})[item.slug];
+  return `${item.status === 'Open' ? `<a class="site-btn primary" href="${href(route(item,'apply'))}">${saved ? lang('Sửa đăng ký','Edit registration') : lang('Đăng ký','Register')}</a>` : ''}
     <a class="site-btn" href="${href(route(item,'pool'))}">Tìm đồng đội</a>`;
 }
 
@@ -287,21 +296,158 @@ export function mountOrganizer(root, edit) {
   load(getDrafts().find(d=>d.slug===edit) || draft);
 }
 
-export function mountApplication(root, item, pool) {
+function teamAvatar(person) {
+  const words = person.name.trim().split(/\s+/);
+  const initials = (words[0][0] || '?') + (words.length > 1 ? words.at(-1)[0] : '');
+  const image = person.avatar?.startsWith('data:image/jpeg;base64,');
+  return `<span class="team-avatar" aria-hidden="true">${image ? `<img src="${esc(person.avatar)}" alt="">` : esc(initials.toUpperCase())}</span>`;
+}
+
+// Names are registration data. Only an explicit choice in this dialog grants chat access.
+function teamRoster(form, picker, item, saved) {
+  const list = form.querySelector('[data-names]');
+  const add = form.querySelector('[data-more]');
+  const captain = list.querySelector('.team-captain');
+  const search = picker.querySelector('input');
+  const results = picker.querySelector('[data-team-results]');
+  const min = Number(item.min);
+  const max = Number(item.max);
+  let directory;
+  let loading;
+  let activeRow;
+  let captainName;
+
+  async function loadDirectory() {
+    if (loading) return loading;
+    loading = loadMail().then(({ me, people }) => {
+      directory = people.filter(person => person.available && !person.sample && person.id !== me.id);
+      captain.dataset.personId = me.id;
+      captainName = saved?.people?.[0] || me.name;
+      captain.innerHTML = `${teamAvatar(me)}<div><strong>${esc(captainName)}</strong> <span>${esc(memberTag(me))}</span>
+        <small>${draw('crown')} Đội trưởng · Bạn${captainName === me.name ? '' : ' (' + esc(me.name) + ')'}</small></div>`;
+    });
+    try { await loading; }
+    finally { loading = null; }
+  }
+
+  function choices() {
+    if (!directory || !activeRow) return;
+    const selected = new Set([...list.children].map(row => row.dataset.personId));
+    const query = fold(search.value);
+    const candidates = directory.filter(person => !selected.has(person.id) &&
+      fold([person.name, memberTag(person), person.headline].join(' ')).includes(query));
+    const hint = !directory.length ? 'Chưa có tài khoản khác. Đồng đội cần đăng nhập vào cùng máy chủ demo.'
+      : query ? 'Không tìm thấy tài khoản phù hợp. Hãy thử tên hoặc mã khác.' : 'Bạn đã thêm tất cả tài khoản có thể chọn.';
+    results.innerHTML = candidates.map(person => `<button type="button" data-account-id="${esc(person.id)}">
+      ${teamAvatar(person)}<span><b>${esc(person.name)}</b> <span>${esc(memberTag(person))}</span>
+      <small>${esc(person.headline)}</small></span>${draw('plus')}</button>`).join('') || `<p>${hint}</p>`;
+  }
+
+  async function openPicker(row) {
+    activeRow = row;
+    directory = null;
+    results.textContent = 'Đang tải tài khoản…';
+    if (!picker.open) {
+      search.value = row.querySelector('input').value.trim();
+      picker.showModal();
+    }
+    search.select();
+    try { await loadDirectory(); choices(); }
+    catch {
+      results.innerHTML = '<p>Chưa tải được danh sách tài khoản.</p><button type="button" class="site-btn">Thử lại</button>';
+      results.querySelector('button').onclick = () => openPicker(row);
+    }
+  }
+  picker.querySelector('[data-close-picker]').onclick = () => picker.close();
+  picker.onclose = () => { if (!picker.open) activeRow = null; };
+  search.oninput = choices;
+  picker.onkeydown = event => {
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    const buttons = [...results.querySelectorAll('[data-account-id]')];
+    const index = buttons.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1);
+    if (index >= buttons.length) return;
+    event.preventDefault();
+    (buttons[index] || search).focus();
+  };
+  results.onclick = event => {
+    const button = event.target.closest('[data-account-id]');
+    if (!button || !activeRow) return;
+    const person = directory.find(p => p.id === button.dataset.accountId);
+    if (!person || [...list.children].some(row => row.dataset.personId === person.id)) return;
+    const row = activeRow;
+    picker.close();
+    setPerson(row, person.name, person.id);
+    row.querySelector('[data-unlink]').focus();
+  };
+
+  function count() {
+    add.hidden = list.childElementCount >= max;
+    form.querySelector('[data-team-size]').textContent = list.childElementCount + ' / ' + max;
+  }
+  function setPerson(row, name, id) {
+    row.dataset.personId = id || '';
+    row.innerHTML = `<div class="team-entry">${field('person', 'Tên thành viên', 'text', id ? 'readonly' : 'required pattern=".*\\S.*" placeholder="Nhập tên hoặc chọn tài khoản"')}
+      <button type="button" class="site-btn" ${id ? 'data-unlink' : 'data-pick-account aria-haspopup="dialog"'}>
+        ${id ? draw('x') + ' Bỏ liên kết' : draw('user-round-plus') + ' Liên kết tài khoản'}</button>
+      ${row.hasAttribute('data-optional') ? '<button type="button" class="site-btn" data-remove>Xóa</button>' : ''}</div>
+      <small>${id ? draw('check') + ' Đã liên kết · ' + esc(memberTag({ id })) : 'Chưa liên kết · Chưa có quyền vào nhóm chat'}</small>`;
+    const input = row.querySelector('input');
+    input.value = name;
+    if (id) row.querySelector('[data-unlink]').onclick = () => {
+      setPerson(row, input.value, null);
+      row.querySelector('input').select();
+    };
+    else row.querySelector('[data-pick-account]').onclick = () => openPicker(row);
+    const remove = row.querySelector('[data-remove]');
+    if (remove) remove.onclick = () => { row.remove(); count(); add.focus(); };
+  }
+  function append(name = '', id = null) {
+    const row = document.createElement('div');
+    row.className = 'team-person';
+    if (list.childElementCount >= min) row.setAttribute('data-optional', '');
+    list.append(row);
+    setPerson(row, name, id);
+    return row;
+  }
+  const size = Math.max(min, Math.min(saved?.people?.length || 0, max));
+  for (let i = 1; i < size; i++) append(saved?.people?.[i], saved?.peopleIds?.[i]);
+  add.onclick = () => {
+    if (list.childElementCount >= max) return;
+    append().querySelector('input').focus();
+    count();
+  };
+  count();
+  return {
+    load: loadDirectory,
+    async value() {
+      if (!captain.dataset.personId) await loadDirectory();
+      return {
+        people: [captainName, ...Array.from(list.querySelectorAll('input'), input => input.value.trim())],
+        peopleIds: [...list.children].map(row => row.dataset.personId || null),
+      };
+    },
+  };
+}
+
+export async function mountApplication(root, item, pool) {
   const detail = href('/c/'+item.slug);
   const back = pool ? href('/') : detail;
   const backLink = `<a class="site-back" href="${back}">${draw('arrow-left')} ${lang('Quay lại','Back')}</a>`;
-  const key = scoped('registrations');
-  const saved = read(key,{})[item.slug];
-  const profile = localProfile();
+  const registration = () => member && read(scoped('registrations'), {})[item.slug];
+  let saved = registration();
   root.innerHTML = `<div class="application">${backLink}<h1>${esc(item.title)}</h1><p>${esc(item.host)} · ${esc(item.team)} thành viên · ${esc(item.closes)}</p>
     <div class="site-card detail-card form-stack" id="application-panel"></div></div>`;
   const panel = root.querySelector('#application-panel');
   if (pool) {
-    panel.innerHTML = `<h2>Team up & apply</h2>${saved ? `<p>Đội của bạn · ${esc(saved.team)}</p>` : '<p>Tạo đội để đăng ký hoặc tìm đồng đội theo kỹ năng.</p>'}
+    const organizer = organizerRole(item);
+    const host = member && organizer === role;
+    panel.innerHTML = `<h2>${lang('Lập đội và đăng ký', 'Team up & apply')}</h2>${saved ? `<p>Đội của bạn · ${esc(saved.team)}</p>` : '<p>Tạo đội để đăng ký hoặc tìm đồng đội theo kỹ năng.</p>'}
       <div class="site-actions"><a class="site-btn" href="${href('/people')}#match">Ghép CV</a>
-      ${item.status === 'Open' ? `<a class="site-btn primary" href="${href(route(item,'apply'))}">Đăng ký đội</a>` : ''}
-      <a class="site-btn" href="${detail}">Trang sự kiện</a></div>`;
+      ${saved ? teamChatLink(item.slug) : ''}
+      ${item.status === 'Open' ? `<a class="site-btn primary" href="${href(route(item,'apply'))}">${saved ? 'Sửa thành viên' : 'Đăng ký đội'}</a>` : ''}
+      <a class="site-btn" href="${detail}">Trang sự kiện</a>
+      ${organizer && !host ? `<a class="site-btn" href="${href('/user/' + organizer)}">${draw('user-round')} ${lang('Hồ sơ người tổ chức','Organizer profile')}</a>` : ''}</div>
+      ${organizer && (host || saved) ? noticeFeed(item.id || item.slug, host) : ''}`;
     return;
   }
   if (item.status !== 'Open') { panel.textContent = 'Cuộc thi đang ngoài thời gian đăng ký.'; return; }
@@ -309,52 +455,79 @@ export function mountApplication(root, item, pool) {
     panel.innerHTML = `<a class="site-btn" target="_blank" rel="noreferrer" href="${esc(item.external)}">Mở trang đăng ký của ban tổ chức ${draw('external-link')}</a>`;
     return;
   }
-  const min = Number(item.min), max = Number(item.max);
+  if (saved) {
+    // Invitations may have been accepted after this browser last edited the roster.
+    panel.textContent = 'Đang cập nhật danh sách thành viên…';
+    try {
+      await loadMail();
+      saved = registration();
+    } catch (error) {
+      panel.innerHTML = `<p role="alert">${esc(error.message)}</p><button class="site-btn" type="button">Thử lại</button>`;
+      panel.querySelector('button').onclick = () => mountApplication(root, item, pool);
+      return;
+    }
+  }
   panel.innerHTML = `<form class="form-stack">
       <div data-first class="form-stack"><h2>${lang('Đội của bạn','Your Team')}</h2>
-        ${field('team','Tên đội')}${field('slogan','Khẩu hiệu','text','')}
+        ${field('team','Tên đội','text','required pattern=".*\\S.*"')}${field('slogan','Khẩu hiệu','text','')}
         ${item.questions.map((q,i)=>field('question'+i,esc(q))).join('')}</div>
-      <div data-second class="form-stack" hidden><h2>${lang('Thành viên','Team Members')}</h2>
-        <div class="form-stack" data-names></div>
-        <button type="button" class="site-btn" data-more>Thêm thành viên</button></div>
+      <div data-second class="form-stack" hidden>
+        <div class="section-head"><h2 tabindex="-1">${lang('Thành viên','Team Members')}</h2><span data-team-size></span></div>
+        <div class="team-chat-info">${draw('messages-square')}<div><strong>${saved ? 'Cập nhật nhóm chat riêng của đội' : 'Tự động tạo nhóm chat riêng'}</strong>
+          <small>Chỉ tài khoản được liên kết mới có thể đọc và gửi tin nhắn. Bạn có thể đăng ký bằng tên rồi liên kết sau.</small></div></div>
+        <div data-names><div class="team-captain">${esc(localProfile().name)} · Đội trưởng</div></div>
+        <button type="button" class="site-btn" data-more>${draw('plus')} Thêm thành viên</button></div>
       <div class="site-actions"><a href="${detail}" class="site-btn">Hủy</a><button type="button" class="site-btn" data-prev hidden>Trước</button>
-        <button type="submit" class="site-btn primary">Tiếp tục</button></div><p role="alert"></p></form>`;
+        <button type="submit" class="site-btn primary">Tiếp tục</button></div><p role="alert"></p></form>
+    <dialog id="team-picker" aria-labelledby="team-picker-title">
+      <header><h2 id="team-picker-title">Liên kết tài khoản</h2>
+        <button type="button" aria-label="Đóng" data-close-picker>${draw('x')}</button></header>
+      <div class="team-search">${draw('search')}<input type="search" aria-label="Tìm tài khoản" placeholder="Tìm theo tên hoặc mã tài khoản" autocomplete="off" autofocus></div>
+      <div data-team-results></div>
+      <small>Kiểm tra mã tài khoản trước khi chọn để thêm đúng người vào nhóm chat.</small>
+    </dialog>`;
   const form = panel.querySelector('form');
-  const names = form.querySelector('[data-names]');
-  const add = form.querySelector('[data-more]');
-  function appendName(name='') {
-    const row = document.createElement('div');
-    row.className = 'member-row';
-    row.innerHTML = field('person','Tên thành viên') + (names.childElementCount >= min ? '<button type="button" class="site-btn">Xóa</button>' : '');
-    row.querySelector('input').value = name;
-    if (row.querySelector('button')) row.querySelector('button').onclick = () => { row.remove(); add.hidden = false; };
-    names.append(row);
-    add.hidden = names.childElementCount >= max;
-  }
+  const roster = teamRoster(form, panel.querySelector('#team-picker'), item, saved);
+  const submit = form.querySelector('[type=submit]');
+  const alert = form.querySelector('[role=alert]');
   function showMembers(show) {
     form.querySelector('[data-first]').hidden = show;
     form.querySelector('[data-second]').hidden = form.querySelector('[data-prev]').hidden = !show;
-    for (const input of names.querySelectorAll('input')) input.disabled = !show;
-    form.querySelector('[type=submit]').textContent = show ? 'Xác nhận đăng ký local' : 'Tiếp tục';
+    for (const input of form.querySelectorAll('[data-names] input')) input.disabled = !show;
+    submit.textContent = show ? 'Xác nhận đăng ký local' : 'Tiếp tục';
+    alert.textContent = '';
+    if (show) {
+      form.querySelector('[data-second] h2').focus();
+      roster.load().catch(error => { alert.textContent = error.message; });
+    }
   }
-  for (let i=0; i<Math.max(min,Math.min(saved?.people.length || 0,max)); i++) appendName(saved?.people[i] || (i===0 ? profile.name : ''));
-  add.onclick = () => appendName();
   showMembers(false);
   form.querySelector('[data-prev]').onclick = () => showMembers(false);
   if (saved) {
     form.elements.team.value = saved.team;
-    form.elements.slogan.value = saved.slogan;
-    item.questions.forEach((_,i)=>{form.elements['question'+i].value = saved.answers[i] || '';});
+    form.elements.slogan.value = saved.slogan || '';
+    item.questions.forEach((_,i)=>{form.elements['question'+i].value = saved.answers?.[i] || '';});
   }
-  form.onsubmit = event => {
+  form.onsubmit = async event => {
     event.preventDefault();
+    if (submit.disabled) return;
     if (!form.querySelector('[data-first]').hidden) return showMembers(true);
     const data = new FormData(form);
-    const entries = read(key,{});
-    entries[item.slug] = { team:data.get('team'), slogan:data.get('slogan'), people:data.getAll('person'), questions:item.questions, answers:item.questions.map((_,i)=>data.get('question'+i)) };
+    alert.textContent = '';
+    submit.disabled = form.inert = true;
+    submit.textContent = 'Đang lưu đăng ký…';
     try {
-      storeChecked(key,entries);
+      await saveRegistration(item, {
+        version: saved?.version,
+        team: data.get('team').trim(), slogan: data.get('slogan'), ...await roster.value(),
+        questions: item.questions, answers: item.questions.map((_,i)=>data.get('question'+i)),
+      });
       location.assign(href('/your-activities'));
-    } catch { form.querySelector('[role=alert]').textContent='Trình duyệt chưa lưu được đơn. Hãy thử lại.'; }
+    } catch (error) {
+      submit.disabled = form.inert = false;
+      submit.textContent = 'Xác nhận đăng ký local';
+      alert.textContent = error.message;
+      alert.scrollIntoView({ block:'nearest' });
+    }
   };
 }

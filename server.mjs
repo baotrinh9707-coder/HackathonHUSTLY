@@ -9,7 +9,7 @@ import { uploadLimit, acceptedFiles } from './public/cv.js';
 import { poolPath as pool } from './public/data.js';
 import { extractBrief, extractCv } from './lib/cv-reader.js';
 import { analyzeSquadWithGemini } from './lib/squad-ai.js';
-import { createPeopleStore, createPostgresPeopleStore, ownerKey, PeopleError } from './lib/people-store.js';
+import { createPeopleStore, createPostgresPeopleStore, ownerSession, PeopleError } from './lib/people-store.js';
 
 async function readLocalEnv() {
   try { return parseEnv(await readFile(new URL('./.env', import.meta.url), 'utf8')); }
@@ -25,6 +25,9 @@ const types={'.svg':'image/svg+xml','.webp':'image/webp','.html':'text/html; cha
 const names=['alarm-clock','at-sign','bell','book-open','check','chevron-left','chevron-right','circle-help','external-link','facebook','folder-kanban','heart','info','instagram','layout-grid','list-filter','message-circle','message-square','messages-square','moon','pencil','search','settings','sparkles','sun','trophy','triangle-alert','x'];
 names.push('users','arrow-up-right','arrow-left','file-text','file-up','layers','mail','plus','trash-2','rotate-ccw','download','compass','link-2','refresh-cw');
 names.push('user','log-out','chevron-down','bookmark','eye','share-2','calendar-days','map-pin','flame','clock-3','folder-plus','menu','graduation-cap','camera','briefcase-business','image','sliders-horizontal','globe','arrow-right','clipboard','shield-check');
+names.push('send-horizontal','smile','square-pen','megaphone','message-circle-more','panel-right','user-round','users-round','arrow-up','chevrons-down');
+names.push('user-round-plus','user-plus','crown');
+names.push('user-round-check','user-round-x','user-round-search','mail-open','cake','badge-check','send','clock','link','hash');
 const icons=Object.fromEntries(names.map(name=>[name,lucide[name.split('-').map(p=>p[0].toUpperCase()+p.slice(1)).join('')]]));
 const startupEnv = await readLocalEnv();
 const model=process.env.OPENAI_MODEL ?? startupEnv.OPENAI_MODEL;
@@ -36,7 +39,7 @@ const port=Number(process.env.PORT || 4173);
 const maxSize=32000;
 const databaseUrl = process.env.DATABASE_URL ?? startupEnv.DATABASE_URL;
 const peopleStore = databaseUrl
-  ? createPostgresPeopleStore(databaseUrl)
+  ? createPostgresPeopleStore(databaseUrl, process.env.HUSTLY_MAIL_FILE || fileURLToPath(new URL('./.local-data/mail.json', import.meta.url)))
   : createPeopleStore(process.env.HUSTLY_PEOPLE_FILE || fileURLToPath(new URL('./.local-data/people.json', import.meta.url)));
 let activeCvReads = 0;
 
@@ -114,8 +117,29 @@ async function handleReview(req,res) {
 async function handlePeople(req, res, path) {
   try {
     if (!allowedOrigin(req)) throw new PeopleError(403, 'Nguồn yêu cầu không hợp lệ.');
-    const usesProfile = ['/api/people', '/api/people/profile', '/api/people/choice'].includes(path);
-    const owner = usesProfile ? ownerKey(req, res) : null;
+    const usesProfile = ['/api/people', '/api/people/profile', '/api/people/choice', '/api/people/mail'].includes(path);
+    const session = usesProfile ? ownerSession(req, res) : null;
+    const owner = session?.owner;
+    if (path === '/api/people/mail') {
+      if (!['member', 'admin'].includes(req.headers['x-demo-role'])) throw new PeopleError(401, 'Hãy đăng nhập để xem tin nhắn.');
+      if (req.method === 'GET') {
+        const badge = new URL(req.url, 'http://localhost').searchParams.get('badge') === '1';
+        const tag = !badge && peopleStore.mailTag(owner);
+        if (tag) {
+          res.setHeader('ETag', tag);
+          if (req.headers['if-none-match'] === tag) {
+            res.writeHead(304, { 'Cache-Control': 'no-store' });
+            return res.end();
+          }
+        }
+        return json(res, 200, peopleStore.mail.current(session, badge));
+      }
+      if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed' });
+      if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') throw new PeopleError(415, 'Yêu cầu cần có dạng JSON.');
+      const result = peopleStore.mail.apply(session, await readJSON(req, 160 * 1024));
+      if (result.threads) res.setHeader('ETag', peopleStore.mailTag(owner));
+      return json(res, 200, result);
+    }
     const envFile = await readLocalEnv();
     const gemini = { key: process.env.GEMINI_API_KEY ?? envFile.GEMINI_API_KEY };
     if (path === '/api/people' && req.method === 'GET') {
@@ -189,6 +213,7 @@ const server=createServer(async(req,res)=>{
   if (['/demo',pool].includes(route)) path='/index.html';
   if (sitePages.has(route) || /^\/(?:c|projects?|user)\/[^/]+$/.test(route) || /^\/competition\/[^/]+\/(apply|pool)$/.test(route) && route !== pool) path='/site.html';
   if (path === '/people' || path === '/people/') path='/people.html';
+  if (route === '/messages') path='/messages.html';
   const file=resolve(assetsRoot,'.'+path);
   if (!file.startsWith(assetsRoot+sep) || !types[extname(file)]) return json(res,404,{error:'Not found'});
   try {

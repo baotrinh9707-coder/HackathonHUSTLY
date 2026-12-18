@@ -1,6 +1,8 @@
 import { draw, escape as esc, read } from './ui.js';
 import { avatar, href, lang, localProfile, member, picture, role, scoped, storeChecked } from './session.js';
 import { projects as sampleProjects } from './site-data.js';
+import { inviteButton, messageLink } from './mail-entry.js';
+import { loadMail, localPeer } from './mail-api.js';
 
 const socials = ['Facebook', 'Instagram', 'LinkedIn'];
 const tribes = ['Ferno', 'Ocea', 'Jade', 'Aura'];
@@ -31,7 +33,9 @@ export function mountProfile(root, id, dialog, say) {
   const hosted = read('hosted-events'+suffix, []).map(item=>({...item,role:'Ban tổ chức',url:href('/c/'+item.slug)}));
   const projects = [...created, ...p.projects];
   const events = [...hosted, ...p.competitions];
-  const bio = p.bio || lang('Chia sẻ về điều bạn đang làm và đồng đội bạn muốn tìm.','Tell people what you\'re building, what drives you, and what kind of projects or teammates you\'re looking for.');
+  const bio = p.bio || (owner
+    ? lang('Chia sẻ về điều bạn đang làm và đồng đội bạn muốn tìm.','Tell people what you\'re building, what drives you, and what kind of projects or teammates you\'re looking for.')
+    : lang('Chưa cập nhật phần giới thiệu.', 'No bio yet.'));
   function view() {
     root.innerHTML = `<div class="profile-cover"><img src="${esc(p.cover || '/assets/discovery/profile-cover.png')}" alt="Ảnh bìa">
         ${owner ? '<button class="site-btn" data-edit>'+draw('camera')+' Đổi ảnh bìa</button>':''}</div>
@@ -40,7 +44,7 @@ export function mountProfile(root, id, dialog, say) {
         <div class="site-actions">
           ${owner ? `<button class="site-btn" data-view>${draw('eye')}${lang('Xem hồ sơ','View profile')}</button>`:''}
           <button class="site-btn" data-share>${draw('share-2')}${lang('Chia sẻ','Share profile')}</button>
-          ${owner ? `<button class="site-btn primary" data-edit>${lang('Sửa hồ sơ','Edit profile')}</button>` : ''}
+          ${owner ? `<button class="site-btn primary" data-edit>${lang('Sửa hồ sơ','Edit profile')}</button>` : inviteButton('local-' + id) + messageLink('local-' + id)}
         </div></div>
       <p class="profile-bio ${!p.bio?'empty-bio':''}">${esc(bio)}</p>
       <div class="profile-facts">${[['map-pin',lang('Địa điểm','Based in'),p.province || '—'],['graduation-cap',lang('Chuyên ngành','Domain'),p.domain || '—'],['folder-kanban',lang('Dự án','Projects'),projects.length],['trophy',lang('Cuộc thi','Competitions'),events.length]]
@@ -55,10 +59,32 @@ export function mountProfile(root, id, dialog, say) {
       if (changeAvatar) root.querySelector('[name=avatar]').click();
       if (changeCover) root.querySelector('[name=cover]').click();
     };
-    root.querySelector('[data-share]').onclick = async () => {
-      const address = location.origin + '/user/' + id;
-      try { await navigator.clipboard.writeText(address); say('Đã sao chép liên kết hồ sơ trên máy này.'); }
-      catch { say(address); }
+    const share = root.querySelector('[data-share]');
+    share.onclick = async () => {
+      share.disabled = true;
+      let address = location.origin + '/user/' + id;
+      let local = true;
+      if (member) {
+        try {
+          const publicId = owner ? (await loadMail()).me.id : await localPeer(id);
+          address = location.origin + '/messages?profile=' + encodeURIComponent(publicId);
+          local = false;
+        } catch { /* Preserve the browser-only link if the demo server is offline. */ }
+      }
+      const label = local ? lang('Liên kết chỉ dùng trong trình duyệt này', 'Link for this browser only')
+        : lang('Liên kết hồ sơ công khai', 'Public profile link');
+      try {
+        await navigator.clipboard.writeText(address);
+        say(lang('Đã sao chép · ', 'Copied · ') + label);
+      } catch {
+        if (!dialog.open) {
+          dialog.innerHTML = `<div class="site-dialog-form"><header><h2 id="site-dialog-title">${label}</h2>
+            <button class="site-btn" data-action="close-dialog">${lang('Đóng', 'Close')}</button></header>
+            <input aria-label="${label}" readonly value="${esc(address)}"></div>`;
+          dialog.showModal();
+          dialog.querySelector('input').select();
+        } else say(address);
+      } finally { share.disabled = false; }
     };
     if (owner) root.querySelector('[data-view]').onclick = () => {
       dialog.innerHTML = `<div class="site-dialog-form"><header><h2 id="site-dialog-title">${esc(p.name)}</h2>
@@ -73,10 +99,15 @@ export function mountProfile(root, id, dialog, say) {
     root.innerHTML = `<form class="profile-editor form-stack">
       <header class="section-head"><h1>${lang('Sửa hồ sơ','Edit profile')}</h1><div class="site-actions">
         <a class="site-btn" href="${href('/user/'+role)}">Hủy</a><button class="site-btn primary">Lưu thay đổi</button></div></header>
+      <p class="profile-visibility">${draw('globe')}${lang(
+        'Thành viên trên máy chủ demo có thể xem tên, ảnh, giới thiệu, tỉnh thành, trường, nhóm, chuyên ngành, kỹ năng, liên kết xã hội, dự án công khai và cuộc thi của bạn. Ngày sinh và giới tính được giữ riêng tư. CV và tuổi chỉ hiện khi bạn bật chia sẻ.',
+        'Members on this demo server can see your name, photo, bio, province, university, tribe, domain, skills, social links, public projects and competitions. Your birth date and gender stay private. Age and CV are opt-in.'
+      )}</p>
       <div class="site-card detail-card form-stack">
         <div class="form-grid">${field('name','Tên hiển thị',p.name,'text','required pattern=".*\\S.*"')}${field('province','Tỉnh thành',p.province)}
           ${field('birthday','Ngày sinh',p.birthday,'date')}${field('gender','Giới tính',p.gender)}
           ${field('university','Trường',p.university)}${field('domain','Chuyên ngành',p.domain)}</div>
+        <label class="inline-check"><input type="checkbox" name="showAge" ${p.showAge ? 'checked' : ''}>Hiển thị tuổi trên hồ sơ công khai</label>
         <label>Giới thiệu<textarea name="bio" rows="3" maxlength="1000">${esc(p.bio)}</textarea></label>
         <label>Nhóm<select name="tribe"><option value="">Chưa chọn</option>${tribes.map(t=>`<option ${p.tribe===t?'selected':''}>${t}</option>`).join('')}</select></label>
         <label>Kỹ năng (tối đa 5, ngăn cách bằng dấu phẩy)<input name="skills" maxlength="240" value="${esc(p.skills.join(', '))}"></label>
@@ -105,6 +136,7 @@ export function mountProfile(root, id, dialog, say) {
       event.preventDefault();
       const data = new FormData(form);
       const draft = { ...p };
+      draft.showAge = data.has('showAge');
       for (const name of ['name','province','gender','birthday','university','domain','bio','tribe','instagram','facebook','linkedin']) draft[name] = data.get(name).trim();
       draft.skills = [...new Set(data.get('skills').split(',').map(s=>s.trim()).filter(Boolean))];
       draft.projects = sampleProjects.filter(item=>data.getAll('project').includes(item.id)).map(item=>({id:item.id,title:item.title,url:'/projects/'+item.id}));
