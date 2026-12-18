@@ -63,6 +63,18 @@ test('peopleStore preserves role and targetContests and allows quick-profile sam
   assert.equal(haMy.connected, true);
 });
 
+test('the profile API cannot assign mock or original-site provenance', () => {
+  const store = createPeopleStore(':memory:');
+  for (const dataSource of ['mock', 'original_site']) {
+    store.saveProfile('owner', {
+      cv: quickCvForRole('tech'), registered: false, listed: false, email: '', dataSource,
+    });
+    const profile = store.view('owner').me;
+    assert.equal(profile.dataSource, 'real');
+    assert.ok(!store.view('other').people.some(p => p.id === profile.id));
+  }
+});
+
 test('analyzeSquadWithGemini requires GEMINI_API_KEY and parses structured Gemini response', async () => {
   const payload = {
     contest: { title: 'MIT $50K', type: 'Pitch / Startup', category: 'Business & Economics', team: '3–5', summary: 'Startup' },
