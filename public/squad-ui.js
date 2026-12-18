@@ -134,7 +134,7 @@ export function renderRecommendationStrip(contests, peopleData, hrefFn) {
   return `<section class="site-card squad-rec-strip" aria-label="Gợi ý cuộc thi phù hợp">
     <div class="squad-rec-head">
       <div>
-        <span class="squad-kicker">${draw('sparkles')} AI Recommendation · Vượt vách đá Xem → Lập đội</span>
+        <span class="squad-kicker">${draw('sparkles')} AI Recommendation</span>
         <h2>${profile ? 'Cuộc thi hợp với bạn & có sẵn đồng đội bổ trợ' : 'Chọn vai trò của bạn để xem cuộc thi & đồng đội phù hợp ngay'}</h2>
       </div>
       <div class="squad-role-pills" role="group" aria-label="Chọn vai trò nhanh">
@@ -145,7 +145,7 @@ export function renderRecommendationStrip(contests, peopleData, hrefFn) {
       ${recs.map(({ contest, score, complementaryCount, reason }) => `<article class="squad-rec-item">
         <div class="squad-rec-top">
           <span class="squad-score">${score}% hợp</span>
-          <span class="squad-solo-count">${complementaryCount} mảnh ghép bổ trợ</span>
+          <span class="squad-solo-count">${complementaryCount} đồng đội phù hợp</span>
         </div>
         <h3><a href="${esc(hrefFn('/c/' + contest.slug))}">${esc(contest.title)}</a></h3>
         <p>${esc(reason)}</p>
@@ -173,7 +173,7 @@ export function renderSquadBuilderSection(contest, peopleData, { peopleHref = '/
         <h2>${profile ? `Đội hình bổ trợ đề xuất (${squad.members.length + 1}/${squad.targetSize} người)` : 'Bạn đi thi lẻ? Lộ diện nhanh 1-click để ghép đội bổ trợ'}</h2>
         <p>${profile
           ? `Dựa trên ${profile.hasFullCv ? 'CV của bạn' : `vai trò ${roleMeta(activeRole).label}`} và thể lệ đội ${esc(contest.team || '2–4')} người (${esc(contest.type)}).`
-          : 'Không cần đăng tin chờ đợi. Chọn vai trò của bạn để hệ thống tự ghép các mảnh ghép bổ trợ đang tìm đội cho cuộc thi này.'}</p>
+          : 'Chọn vai trò của bạn để xem ngay những đồng đội phù hợp đang tìm đội cho cuộc thi này.'}</p>
       </div>
       <div class="squad-role-pills" role="group" aria-label="Vai trò của bạn">
         ${ROLES.map(r => `<button type="button" class="squad-pill ${activeRole === r.id ? 'active' : ''}" data-squad-role="${r.id}">${esc(r.short)}</button>`).join('')}

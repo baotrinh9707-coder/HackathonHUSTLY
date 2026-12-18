@@ -101,7 +101,7 @@ export function scoreContestForProfile(contest, profile, soloPeople = []) {
     soloCount: matchingSolos.length,
     complementaryCount: complementarySolos.length,
     reason: complementarySolos.length
-      ? `Cần vai trò ${roleMeta(myRole).short} · ${complementarySolos.length} mảnh ghép bổ trợ đang tìm đội`
+      ? `Cần vai trò ${roleMeta(myRole).short} · ${complementarySolos.length} đồng đội phù hợp đang tìm đội`
       : `Phù hợp vai trò ${roleMeta(myRole).short}`,
   };
 }
