@@ -98,6 +98,30 @@ test('organizer drafts, validates, publishes and receives a local registration',
   await expect(page.locator('.received')).toContainText('Bạn B');
 });
 
+test('squad invitations and AI analysis preserve both local profiles', async ({page}) => {
+  await page.goto('/c/mit-50k'+admin);
+  await page.locator('[data-squad-role="tech"]').click();
+  const invite = page.locator('[data-squad-invite]').first();
+  const targetId = await invite.getAttribute('data-squad-invite');
+  const sent = page.waitForResponse(response => response.url().endsWith('/api/people/choice'));
+  await invite.click();
+  expect((await sent).status()).toBe(200);
+  const adminHeaders = { 'X-Demo-Role':'admin' };
+  const getPeople = async headers => (await page.request.get('/api/people',{headers})).json();
+  const before = await getPeople(adminHeaders);
+  expect(before.people.find(p=>p.id===targetId).choice).toBe('like');
+  expect((await getPeople({})).me).toBeNull();
+
+  const analysis = page.waitForResponse(response => response.url().endsWith('/api/squad/analyze'));
+  await page.locator('[data-squad-analyze]').click();
+  const response = await analysis;
+  expect(response.status()).toBe(503); // The test server runs without a Gemini key.
+  expect(response.headers()['set-cookie']).toBeUndefined();
+  expect((await getPeople(adminHeaders)).me.id).toBe(before.me.id);
+  await page.goto('/c/mit-50k'+member);
+  await expect(page.locator('[data-squad-invite]')).toHaveCount(0);
+});
+
 test('two breakpoints, persistent filters and notification preferences', async ({page})=>{
   for (const width of [360,1280]) {
     await page.setViewportSize({width,height:760});

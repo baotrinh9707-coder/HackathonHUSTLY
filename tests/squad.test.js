@@ -27,6 +27,15 @@ test('buildSquadForContest forms complementary roles instead of duplicate roles'
   assert.ok(pickedRoles.includes('design'), 'Pitch/Startup contest should include a Design role');
 });
 
+test('squads respect the minimum and maximum team size including solo events', () => {
+  const profile = { role: 'tech', cv: quickCvForRole('tech') };
+  for (const [team, target] of [['Cá nhân', 1], ['1–1', 1], ['2', 2], ['5–10', 5]]) {
+    const squad = buildSquadForContest({ team }, profile, samplePeople);
+    assert.equal(squad.targetSize, target);
+    assert.equal(squad.members.length, target - 1);
+  }
+});
+
 test('recommendContests ranks open contests with complementary solo liquidity', () => {
   const recs = recommendContests(contests, { role: 'business', cv: quickCvForRole('business') }, samplePeople);
   assert.ok(recs.length > 0);

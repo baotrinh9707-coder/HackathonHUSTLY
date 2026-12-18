@@ -3,12 +3,16 @@ import {
   ROLES,
   buildSquadForContest,
   inferRole,
+  parseTeamBounds,
   quickCvForRole,
   recommendContests,
   roleMeta,
 } from './matching.js';
 
-const QUICK_ROLE_KEY = 'hustly-quick-role';
+import { admin, scoped } from './session.js';
+
+const QUICK_ROLE_KEY = scoped('hustly-quick-role');
+const roleHeaders = admin ? { 'X-Demo-Role': 'admin' } : {};
 let cachedPeoplePromise = null;
 let cachedPeopleData = null;
 const analysisCache = new Map();
@@ -25,7 +29,7 @@ export function setQuickRole(roleId) {
 export async function loadPeopleData(force = false) {
   if (cachedPeopleData && !force) return cachedPeopleData;
   if (!cachedPeoplePromise || force) {
-    cachedPeoplePromise = fetch('/api/people', { cache: 'no-store' })
+    cachedPeoplePromise = fetch('/api/people', { cache: 'no-store', headers: roleHeaders })
       .then(res => (res.ok ? res.json() : { me: null, people: [], geminiEnabled: false }))
       .then(data => {
         cachedPeopleData = data;
@@ -61,7 +65,7 @@ export async function ensureQuickProfile(roleId, contestSlug) {
   const cv = quickCvForRole(roleId, 'Bạn (Đi lẻ)');
   const res = await fetch('/api/people/profile', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...roleHeaders, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       cv,
       role: roleId,
@@ -83,7 +87,7 @@ export async function inviteTeammate(personId, roleId, contestSlug) {
   await ensureQuickProfile(roleId || getQuickRole() || 'tech', contestSlug);
   const res = await fetch('/api/people/choice', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...roleHeaders, 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: personId, choice: 'like' }),
   });
   const data = await res.json().catch(() => ({}));
@@ -92,11 +96,11 @@ export async function inviteTeammate(personId, roleId, contestSlug) {
   return data;
 }
 
-export async function requestSquadAnalysis(contest, squad) {
+export async function requestSquadAnalysis(contest, squad, profile) {
   const cacheKey = `${contest.slug}:${squad.myRole}:${squad.members.map(m => m.person.id).join(',')}`;
   const res = await fetch('/api/squad/analyze', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...roleHeaders, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contest: {
         title: contest.title,
@@ -106,7 +110,7 @@ export async function requestSquadAnalysis(contest, squad) {
         summary: contest.summary,
       },
       myRole: roleMeta(squad.myRole).label,
-      mySkills: cachedPeopleData?.me?.cv?.skills ?? quickCvForRole(squad.myRole).skills,
+      mySkills: profile.cv.skills,
       members: squad.members.map(({ person, fit }) => ({
         name: person.cv.name,
         role: roleMeta(fit.role).label,
@@ -156,6 +160,7 @@ export function renderRecommendationStrip(contests, peopleData, hrefFn) {
 
 export function renderSquadBuilderSection(contest, peopleData, { peopleHref = '/people', compact = false } = {}) {
   const profile = getActiveProfile(peopleData);
+  if (parseTeamBounds(contest.team).max === 1) return '<section class="site-card squad-builder"><h2>Cuộc thi cá nhân</h2><p>Mỗi hồ sơ đăng ký gồm một thí sinh.</p></section>';
   const activeRole = profile?.role ?? null;
   const squad = profile ? buildSquadForContest(contest, profile, peopleData?.people ?? []) : null;
   const cacheKey = squad ? `${contest.slug}:${squad.myRole}:${squad.members.map(m => m.person.id).join(',')}` : '';

@@ -50,6 +50,7 @@ export function inferRole(personOrCv) {
 }
 
 export function parseTeamBounds(teamText = '') {
+  if (['ca nhan', 'individual', 'solo'].includes(fold(String(teamText)))) return { min: 1, max: 1 };
   const nums = String(teamText).match(/\d+/g)?.map(Number) ?? [];
   if (nums.length >= 2) return { min: Math.min(nums[0], nums[1]), max: Math.max(nums[0], nums[1]) };
   if (nums.length === 1) return { min: nums[0], max: nums[0] };
@@ -89,7 +90,7 @@ export function scoreContestForProfile(contest, profile, soloPeople = []) {
   const hits = uniqueKeywords.filter(kw => text.includes(kw)).length;
   const topicFit = uniqueKeywords.length ? Math.min(40, Math.round((hits / Math.min(6, uniqueKeywords.length)) * 40)) : 20;
 
-  const matchingSolos = soloPeople.filter(p => !p.targetContests?.length || p.targetContests.includes(contest.slug));
+  const matchingSolos = parseTeamBounds(contest.team).max === 1 ? [] : soloPeople.filter(p => !p.targetContests?.length || p.targetContests.includes(contest.slug));
   const complementarySolos = matchingSolos.filter(p => inferRole(p) !== myRole);
   const liquidityFit = Math.min(20, complementarySolos.length * 5);
 
@@ -154,8 +155,8 @@ export function scoreCandidateForContest(contest, myProfile, candidate) {
 export function buildSquadForContest(contest, myProfile, candidates = []) {
   const myRole = inferRole(myProfile);
   const bounds = parseTeamBounds(contest.team);
-  const targetSize = Math.min(4, Math.max(2, bounds.max === 1 ? 2 : bounds.min >= 3 ? bounds.min : 3));
-  const neededSlots = Math.max(1, targetSize - 1);
+  const targetSize = Math.min(bounds.max, Math.max(3, bounds.min));
+  const neededSlots = Math.max(0, targetSize - 1);
   const blueprint = CONTEST_ROLE_BLUEPRINTS[contest.type] ?? CONTEST_ROLE_BLUEPRINTS.Hackathon;
   const neededRoles = blueprint.filter(r => r !== myRole);
 

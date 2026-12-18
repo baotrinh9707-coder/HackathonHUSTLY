@@ -506,7 +506,7 @@ if (!isDemo) {
       analyzeBtn.disabled = true;
       if (resultBox) resultBox.innerHTML = '<p class="squad-loading">Đang phân tích đội hình bằng Gemini…</p>';
       try {
-        const analysis = await requestSquadAnalysis(poolHackContest, squad);
+        const analysis = await requestSquadAnalysis(poolHackContest, squad, profile);
         if (resultBox) resultBox.innerHTML = renderAnalysisHtml(analysis);
       } catch (error) {
         if (resultBox) resultBox.innerHTML = `<p class="squad-error" role="alert">${escape(error.message)}</p>`;

@@ -111,7 +111,8 @@ async function handleReview(req,res) {
 async function handlePeople(req, res, path) {
   try {
     if (!allowedOrigin(req)) throw new PeopleError(403, 'Nguồn yêu cầu không hợp lệ.');
-    const owner = ownerKey(req, res);
+    const usesProfile = ['/api/people', '/api/people/profile', '/api/people/choice'].includes(path);
+    const owner = usesProfile ? ownerKey(req, res) : null;
     const envFile = await readLocalEnv();
     const gemini = { key: process.env.GEMINI_API_KEY ?? envFile.GEMINI_API_KEY };
     if (path === '/api/people' && req.method === 'GET') {
