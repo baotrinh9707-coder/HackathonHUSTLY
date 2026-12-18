@@ -302,7 +302,8 @@ function groupEditor(existing = null) {
         <label class="group-name">Tên nhóm<input name="name" required maxlength="100" placeholder="Ví dụ: Đội thiết kế" value="${esc(existing?.name || '')}" autofocus></label>
         <div class="member-label"><strong>Thành viên</strong><span id="member-count" aria-live="polite"></span></div>
         <div id="selected-members"></div>
-        ${draft ? `<p class="draft-hint">Chỉ có thể thêm đồng đội khi họ đồng ý lời mời. <a href="${esc(mailURL({ new: 1 }))}">Tìm đồng đội</a></p>` : ''}
+        ${draft ? `<p class="draft-hint">Chỉ có thể thêm đồng đội khi họ đồng ý lời mời. <a href="${esc(mailURL({ new: 1 }))}">Tìm đồng đội</a></p>` :
+          '<p class="draft-hint">Người bạn chọn sẽ nhận lời mời và chỉ vào nhóm khi họ đồng ý.</p>'}
         <label class="searchbox" ${draft ? 'hidden' : ''}>${draw('search')}<input type="search" id="find-member" aria-label="Tìm thành viên" placeholder="Tìm theo tên hoặc mã hồ sơ" autocomplete="off"></label>
         <div id="member-results"></div>
       </div>
@@ -322,7 +323,7 @@ function groupEditor(existing = null) {
   function showChoices() {
     if (saving) return;
     const eligible = mail.people.filter(p => canSelect(p) && (!editing || existing.members.some(m => m.id === p.id) ||
-      (!draft && !mail.invitations.some(i => i.group === existing.id && i.to === p.id))));
+      (!draft && !mail.invitations.some(i => i.group === existing.id && i.to === p.id && i.status === 'pending'))));
     const term = fold(search.value);
     const choices = eligible.filter(p => fold(p.name + ' ' + memberTag(p)).includes(term));
     const chips = [...selected].map(([id, savedName]) => {
@@ -382,6 +383,8 @@ function groupEditor(existing = null) {
       const result = await post({ action: 'saveTeam', group: existing?.id, version: existing?.version, name: name.value.trim(), members, clientId });
       if (popup.open && form.isConnected) openRoom({ group: result.savedGroup });
       else render();
+      const invited = teammates.filter(p => !existing?.members.some(m => m.id === p.id)).length;
+      if (invited) status(`Đã gửi lời mời cho ${invited} người. Họ sẽ vào nhóm khi đồng ý.`);
     } catch (err) {
       saving = false;
       for (const control of form.elements) control.disabled = false;

@@ -98,8 +98,15 @@ test('member opens the demo team chat from My Team, then creates a standalone ch
     await expect(popup.locator('#selected-members')).toContainText(code);
     await popup.getByRole('button', { name: 'Tạo nhóm' }).click();
     await expect(page.locator('#room-heading')).toContainText('Đội Nắng');
+    await expect(page.locator('#status')).toContainText('Đã gửi lời mời cho 1 người');
+    // Nobody is added to a private group before accepting the invitation.
+    await expect(other.locator('.team-row').filter({ hasText: 'Đội Nắng' })).toHaveCount(0);
+    await other.goto('/messages?member=1&tab=invites');
+    await other.getByRole('button', { name:'Đồng ý' }).click();
+    await expect(other.locator('#room-heading')).toContainText('Đội Nắng');
     await page.locator('#message').fill('Hẹn nhau tối nay');
     await page.locator('#send').click();
+    await other.getByRole('button', { name:'Trở về hộp thư' }).click();
     await other.locator('.team-row').filter({ hasText: 'Đội Nắng' }).click({ timeout: 10000 });
     await expect(other.locator('#log')).toContainText('Hẹn nhau tối nay');
     await other.reload();

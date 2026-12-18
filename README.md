@@ -76,7 +76,7 @@ Máy chủ lưu lịch sử chat, thông báo và trạng thái đã đọc tron
 3. Xác nhận đăng ký để tạo nhóm. Từ **Hoạt động**, đội trưởng chọn **Chat nhóm**. Mỗi tài khoản liên kết tự thấy phòng trong **Tin nhắn → Nhóm của tôi**. Bấm tên nhóm để xem thành viên, mở hồ sơ hoặc nhắn riêng. Dấu chưa đọc được tính riêng cho từng người.
 4. Khi cuộc thi còn mở, đội trưởng có thể chọn **Chỉnh sửa đội** và lưu lại. Mỗi đội trưởng có một nhóm cho mỗi cuộc thi. Đổi tên hoặc cập nhật danh sách giữ nguyên phòng. Thành viên mới chỉ xem được tin từ khi họ tham gia. Người bị gỡ mất quyền truy cập. Nếu thêm lại, họ chỉ thấy các tin gửi sau lần tham gia mới.
 
-Các đơn cũ chỉ có tên được tạo nhóm riêng cho đội trưởng khi mở lại bản demo. Liên kết tài khoản trong đơn để thêm đồng đội. [Studio Comet](http://127.0.0.1:4173/messages?member=1&team=studio) là đội mẫu riêng của mỗi phiên. Để thử trao đổi mà chưa cần đăng ký cuộc thi, chọn [Tạo nhóm](http://127.0.0.1:4173/messages?member=1&newGroup=1) và thêm ít nhất một tài khoản khác. Nhóm tự tạo có thể chỉnh thành viên ngay trong hộp thư.
+Các đơn cũ chỉ có tên được tạo nhóm riêng cho đội trưởng khi mở lại bản demo. Liên kết tài khoản trong đơn để thêm đồng đội. [Studio Comet](http://127.0.0.1:4173/messages?member=1&team=studio) là đội mẫu riêng của mỗi phiên. Để thử trao đổi mà chưa cần đăng ký cuộc thi, chọn [Tạo nhóm](http://127.0.0.1:4173/messages?member=1&newGroup=1) và thêm ít nhất một tài khoản khác. Người được chọn khi tạo hoặc chỉnh nhóm tự tạo sẽ nhận lời mời trong **Tin nhắn → Lời mời vào team** và chỉ vào nhóm khi bấm **Đồng ý**.
 
 ### Mã nguồn hộp thư
 
@@ -97,7 +97,7 @@ Các đơn cũ chỉ có tên được tạo nhóm riêng cho đội trưởng k
 Mặc định hồ sơ CV, lựa chọn ghép đôi, tin nhắn và chat nhóm được lưu trong `.local-data/`. Khi deploy (ví dụ Render), đặt `DATABASE_URL` (xem `.env.example`) để lưu hồ sơ CV và lựa chọn ghép đôi vào Postgres. Server tự tạo bảng khi khởi động và kiểm tra kết nối tại `/api/health`.
 
 - Hồ sơ chỉ hiện trong danh bạ khi người dùng bật hiển thị. Server tự gắn nguồn dữ liệu `real` cho hồ sơ người dùng lưu, nhãn `mock` chỉ dành cho hồ sơ mẫu do server tạo.
-- Tin nhắn, chat nhóm và thông báo BTC vẫn lưu trong file JSON local (`HUSTLY_MAIL_FILE`, mặc định `.local-data/mail.json`), nên trên Render sẽ mất khi máy khởi động lại.
+- Tin nhắn, chat nhóm và thông báo BTC vẫn lưu trong file JSON local (`HUSTLY_MAIL_FILE`, mặc định `.local-data/mail.json`), nên trên Render sẽ mất khi máy khởi động lại. Hồ sơ trong Postgres vẫn dùng chung mã với hộp thư, nên nút **Nhắn tin** và **Mời vào team** từ Tìm đồng đội hoạt động bình thường.
 - CV đã lưu trong `.local-data/people.json` không tự chuyển sang Postgres.
 
 ## Điều hướng toàn site

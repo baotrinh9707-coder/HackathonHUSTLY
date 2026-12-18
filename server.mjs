@@ -122,6 +122,8 @@ async function handlePeople(req, res, path) {
     const owner = session?.owner;
     if (path === '/api/people/mail') {
       if (!['member', 'admin'].includes(req.headers['x-demo-role'])) throw new PeopleError(401, 'Hãy đăng nhập để xem tin nhắn.');
+      // Load database profiles first; messages still work if the database is down.
+      await peopleStore.ready?.().catch(() => {});
       if (req.method === 'GET') {
         const badge = new URL(req.url, 'http://localhost').searchParams.get('badge') === '1';
         const tag = !badge && peopleStore.mailTag(owner);

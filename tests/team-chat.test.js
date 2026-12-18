@@ -94,11 +94,20 @@ test('group read cursors are independent per participant and never acknowledge r
 });
 
 test('standalone chats are idempotent and validate the account list, title and message body', () => {
-  const { a, b, c, room, save, send } = setup();
+  const { store, a, b, c, room, save, send } = setup();
   const options = { event: '' };
   const id = save(a, [b], options);
   assert.equal(save(a, [b], options), id);
+  // A private group only sends invitations: nobody joins without consenting.
+  assert.equal(room(b, id), undefined);
+  assert.equal(room(a, id).members.length, 1);
+  const pending = actor => store.mail.current(actor).invitations.filter(i => i.group === id && i.to === actor.id && i.status === 'pending');
+  assert.equal(pending(b).length, 1);
+  assert.throws(() => save(a, [b], { group: id, event: '', clientId: 'again' }), { status: 409 });
   save(a, [c], { group: id, event: '', clientId: 'edit' });
+  assert.equal(room(c, id), undefined);
+  store.mail.apply(c, { action: 'respondTeam', invitation: pending(c)[0].id, decision: 'accept' });
+  store.mail.apply(b, { action: 'respondTeam', invitation: pending(b)[0].id, decision: 'decline' });
   assert.equal(room(b, id), undefined);
   assert.equal(room(c, id).members[1].id, c.id);
   for (const roster of [[a], [b, b], [{ id: 'unknown' }], [{ id: 'demo-ha-my' }], [{}]]) {
