@@ -7,6 +7,18 @@ import { admin, member, href, scoped, prefs, lang, localProfile, profilePath, av
 import { home, renderContestList, eventCard, art, filterLabel } from './discovery.js';
 import { mountProfile } from './profile.js';
 import { mountOrganizer, mountApplication, registrationLink } from './organizer.js';
+import { buildSquadForContest } from './matching.js';
+import {
+  getActiveProfile,
+  getQuickRole,
+  inviteTeammate,
+  loadPeopleData,
+  renderAnalysisHtml,
+  renderRecommendationStrip,
+  renderSquadBuilderSection,
+  requestSquadAnalysis,
+  setQuickRole,
+} from './squad-ui.js';
 const contests = [...storedEvents(), ...catalogue];
 const scopeRoot = document.body;
 scopeRoot.dataset.accent = prefs.accent || 'white';
@@ -121,7 +133,8 @@ function eventPage(event) {
     <dt>Lịch thi</dt><dd>${esc(event.duration)}</dd><dt>Đội</dt><dd>${esc(event.team)}</dd><dt>Đối tượng</dt><dd>${esc(filterLabel[event.audience] ?? event.audience)}</dd></dl>
     <div class="site-actions">${registrationLink(event)}
     ${member ? button(followed ? 'Bỏ lưu cuộc thi' : 'Lưu cuộc thi', 'save-event', event.slug) : anchor('Đăng nhập để lưu', login())}
-    ${button('Sao chép liên kết', 'copy-link')}</div></aside></div></main>`;
+    ${button('Sao chép liên kết', 'copy-link')}</div></aside></div>
+    <div id="event-squad-mount" data-slug="${esc(event.slug)}"></div></main>`;
 }
 
 const projectFilters = [['type', 'Loại dự án'], ['recruiting', 'Tuyển thành viên'], ['status', 'Trạng thái'], ['duration', 'Thời lượng']];
@@ -291,6 +304,34 @@ function render() {
   setupThemeControl(root.querySelector('#site-theme'));
   renderContestList(contests, state.contestPage);
   renderProjectList();
+  hydrateSquadWidgets();
+}
+
+let cachedPeople = null;
+async function hydrateSquadWidgets(force = false) {
+  const homeResults = root.querySelector('.results-column');
+  const eventMount = root.querySelector('#event-squad-mount');
+  if (!homeResults && !eventMount) return;
+  cachedPeople = await loadPeopleData(force);
+  if (homeResults) {
+    let strip = homeResults.querySelector('#home-squad-rec');
+    if (!strip) {
+      strip = document.createElement('div');
+      strip.id = 'home-squad-rec';
+      const anchorEl = homeResults.querySelector('#contest-results');
+      if (anchorEl) homeResults.insertBefore(strip, anchorEl);
+      else homeResults.appendChild(strip);
+    }
+    strip.innerHTML = renderRecommendationStrip(contests, cachedPeople, href);
+  }
+  if (eventMount) {
+    const item = contests.find(c => c.slug === eventMount.dataset.slug);
+    if (item) {
+      eventMount.innerHTML = renderSquadBuilderSection(item, cachedPeople, {
+        peopleHref: href('/people', { contest: item.slug }),
+      });
+    }
+  }
 }
 
 function openForm(title, fields, formName) {
@@ -379,6 +420,52 @@ document.addEventListener('keydown', event => {
 });
 document.addEventListener('click', async event => {
   for (const menu of root.querySelectorAll('.nav-dropdown')) if (!menu.contains(event.target) || event.target.closest('button')) menu.open = false;
+
+  const roleBtn = event.target.closest('[data-squad-role]');
+  if (roleBtn) {
+    setQuickRole(roleBtn.dataset.squadRole);
+    await hydrateSquadWidgets();
+    return;
+  }
+
+  const inviteBtn = event.target.closest('[data-squad-invite]');
+  if (inviteBtn) {
+    const personId = inviteBtn.dataset.squadInvite;
+    const slug = inviteBtn.dataset.contestSlug;
+    inviteBtn.disabled = true;
+    try {
+      cachedPeople = await inviteTeammate(personId, getQuickRole() || 'tech', slug);
+      await hydrateSquadWidgets();
+      say('Đã gửi lời mời ghép đội.');
+    } catch (error) {
+      inviteBtn.disabled = false;
+      say(error.message || 'Không thể gửi lời mời.');
+    }
+    return;
+  }
+
+  const analyzeBtn = event.target.closest('[data-squad-analyze]');
+  if (analyzeBtn) {
+    const slug = analyzeBtn.dataset.squadAnalyze;
+    const item = contests.find(c => c.slug === slug);
+    const peopleData = cachedPeople ?? await loadPeopleData();
+    const profile = getActiveProfile(peopleData);
+    if (!item || !profile) return;
+    const squad = buildSquadForContest(item, profile, peopleData.people ?? []);
+    const resultBox = analyzeBtn.closest('.squad-builder')?.querySelector('.squad-ai-result');
+    analyzeBtn.disabled = true;
+    if (resultBox) resultBox.innerHTML = '<p class="squad-loading">Đang phân tích đội hình bằng Gemini…</p>';
+    try {
+      const analysis = await requestSquadAnalysis(item, squad);
+      if (resultBox) resultBox.innerHTML = renderAnalysisHtml(analysis);
+    } catch (error) {
+      if (resultBox) resultBox.innerHTML = `<p class="squad-error" role="alert">${esc(error.message)}</p>`;
+    } finally {
+      analyzeBtn.disabled = false;
+    }
+    return;
+  }
+
   const trigger = event.target.closest('button[data-action]');
   if (!trigger) return;
   const { action, value } = trigger.dataset;
