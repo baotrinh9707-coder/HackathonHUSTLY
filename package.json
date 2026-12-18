@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node server.mjs",
+    "demo:team": "node scripts/demo-team.mjs",
     "test": "node --test",
     "test:browser": "playwright test",
     "test:visual": "node scripts/compare-visuals.mjs"

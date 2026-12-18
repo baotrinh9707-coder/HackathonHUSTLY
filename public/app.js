@@ -14,6 +14,10 @@ import {
   requestSquadAnalysis,
   setQuickRole,
 } from './squad-ui.js';
+import {admin, member} from './session.js';
+import {inboxLink, mountMail, noticeFeed, messageLink} from './mail-entry.js';
+import {loadMail, mailURL} from './mail-api.js';
+import {directoryButton, liveTeams} from './pool-people.js';
 import {
   demoTeam, roundParticipation, memberAnnouncements, memberTopic, unreadNewsIds, unreadTopicIds,
   markMemberRead, localTopics, topicComments, memberLikes, toggleMemberLike, addMemberTopic,
@@ -26,7 +30,8 @@ const notices = document.querySelector('#notifications');
 const params = new URLSearchParams(location.search);
 const isDemo = location.pathname === '/demo';
 const isEnhanced = params.get('prototype') === '1';
-const isMember = params.get('member') === '1' || params.get('tab') === 'myTeam';
+const isMember = member || params.get('tab') === 'myTeam';
+if (isMember && !member) location.replace(sitePath(location.pathname, {...Object.fromEntries(params), member:true}));
 const demoPath = sitePath('/demo', {member:isMember});
 const filterDefaults = {status:'Any', skills:[], size:'Any', spots:'Any', sort:'Recommended'};
 const coming = ['coming-soon','Coming soon','Soon',''];
@@ -68,7 +73,7 @@ function poolHeader() {
       '<button type="button" role="tab" id="tab-'+id+'" aria-controls="section-panel" aria-label="'+name+'" aria-selected="'+(id===state.tab)+'" tabindex="'+(id===state.tab?'0':'-1')+'" data-action="tab" data-value="'+id+'">'+(icon?draw(icon):'')+'<span class="short">'+short+'</span><span class="long">'+name+'</span>'+
       (counts[id]?'<span class="member-counter" aria-hidden="true">'+counts[id]+'</span>':'')+'</button>'
     ).join('')+'</div><div class="header-actions"><div class="header-clock" aria-label="Competition summary">'+liveClock()+'</div>'+
-    iconBtn('pool-news','Announcements, '+unreadNews+' unread','bell')+'<div class="appearance">'+iconBtn(state.theme==='dark'?'moon':'sun','Toggle theme','theme')+
+    inboxLink('icon-button')+iconBtn('pool-news','Announcements, '+unreadNews+' unread','bell')+'<div class="appearance">'+iconBtn(state.theme==='dark'?'moon':'sun','Toggle theme','theme')+
     '<button class="icon-button" aria-label="Change language / Đổi ngôn ngữ" data-action="lang">'+state.lang.toUpperCase()+'</button></div>'+iconBtn('settings','Settings','settings','aria-haspopup="menu" aria-expanded="'+state.settings+'"')+
     (state.settings ? '<div class="settings-menu" role="menu" aria-label="Settings"><button role="menuitem" data-action="guide">'+draw('circle-help')+'How this pool works</button>'+modeLink+'</div>':'')+
     '</div></div></div>';
@@ -106,11 +111,12 @@ function render() {
   const panel = {announcements:announcementsPanel, teams:teamsPanel, rounds:roundsPanel, discussion:discussionPanel, myTeam:myTeamPanel, 'coming-soon':comingSoon}[state.tab];
   app.innerHTML = poolHeader()+'<main class="pool"><header class="event-title"><p><i></i>Build Phase · in progress</p>'+
     '<div class="pool-event-links"><h1><button data-action="info">HACK@HUSTLY <span>'+draw('pool-info')+'</span></button></h1>'+
-    '<a class="pool-people-link" href="'+escape(sitePath('/people',{member:isMember,tab:state.tab,...(isEnhanced?{prototype:'1'}:{})}))+'">'+draw('users')+' Find teammates '+draw('arrow-up-right')+'</a></div></header>'+
-    (isMember?'<p class="member-mode-note">Member demo · Changes are saved in this browser.</p>':'')+desktopHighlights()+
+    '<div class="pool-connect">'+directoryButton()+'<a class="pool-people-link" href="'+escape(sitePath('/people',{member:isMember,tab:state.tab,...(isEnhanced?{prototype:'1'}:{})}))+'">'+draw('users')+' Find teammates '+draw('arrow-up-right')+'</a></div></div></header>'+
+    (isMember?'<p class="member-mode-note">'+(admin?poolText('Demo quản trị viên','Admin demo'):poolText('Demo thành viên','Member demo'))+' · '+poolText('Tin nhắn và thông báo được lưu trên máy chủ demo.', 'Messages and announcements are stored on the demo server.')+'</p>':'')+desktopHighlights()+
     (state.tab === 'teams' ? '<div class="mobile-summary">'+roundSummary()+(isMember?memberSummary():visitor())+'</div>' : '')+
     '<hr class="main-divider"><div id="section-panel" role="tabpanel" aria-labelledby="tab-'+state.tab+'">'+panel()+'</div></main>'+support();
   localize(app);
+  mountMail();
   updateHeaderClock();
   renderOverlays();
   hydratePoolSquad();
@@ -139,7 +145,7 @@ function attachment(item) {
 }
 function announcementsPanel() {
   const unread = isMember ? unreadNewsIds() : [];
-  return '<section class="news column"><h2>Announcements</h2><div class="pills" role="group" aria-label="Filter announcements">'+pill('All','announcement-filter','all',true)+'</div>'+
+  return '<section class="news column"><h2>Announcements</h2>'+noticeFeed('hack',admin)+'<div class="pills" role="group" aria-label="Filter announcements">'+pill('All','announcement-filter','all',true)+'</div>'+
     '<ul class="announcements">'+poolAnnouncements.map(item => '<li class="announcement surface"><button type="button" class="announcement-body'+(item.image?' with-image':'')+'" data-action="announcement" data-value="'+item.id+'">'+meta(item,unread.includes(item.id))+
       '<h3>'+escape(item.title)+'</h3><p>'+escape(item.body)+'</p><span class="read-more">Read more'+draw('chevron-right')+'</span></button>'+attachment(item)+'</li>').join('')+'</ul></section>';
 }
@@ -181,7 +187,8 @@ function teamResults() {
 }
 function teamsPanel() {
   const active = Object.entries(state.filters).filter(([key,value]) => key==='skills'?value.length:value!==filterDefaults[key]).length + Number(state.registration!=='All');
-  return '<section class="teams column"><div id="pool-squad-mount"></div><div class="section-heading"><h2>All teams in the pool</h2><p id="team-count">'+filterTeams().length+' of '+poolTeams.length+' teams</p></div>'+
+  return liveTeams()+'<section class="teams column"><div id="pool-squad-mount"></div><div class="section-heading"><h2>All teams in the pool</h2><p id="team-count">'+filterTeams().length+' of '+poolTeams.length+' teams</p></div>'+
+    '<p class="sample-team-note">'+draw('info')+' '+poolText('Dữ liệu mẫu · Các tên thành viên dưới đây chỉ để minh họa.', 'Sample teams · Member names below are illustrative.')+'</p>'+
     search('Search teams',state.teamQuery,'teams')+'<div class="filter-bar"><div class="segments">'+registrationOptions.map(x=>pill(x,'registration',x,x===state.registration)).join('')+
     '</div><button class="pill filter" data-action="filter">'+draw('list-filter')+' Filter'+(active?' <span>'+active+'</span>':'')+'</button></div>'+
     '<div id="team-results">'+teamResults()+'</div></section>';
@@ -299,6 +306,44 @@ function close() {
 function memberDialog(title, content) {
   return ['member-dialog',title,'<header><h2>'+escape(title)+'</h2>'+iconBtn('x','Close','close')+'</header><div class="dialog-scroll">'+content+'</div>'];
 }
+
+// Pool rosters have placeholder names only. Show the opt-in sample used for
+// each slot before opening its thread, without guessing any real identity.
+const samplePeers = ['demo-ha-my', 'demo-minh-khoi', 'demo-khanh-linh', 'demo-tu-lam', 'demo-an-nhien', 'demo-bao-son'];
+const poolText = (vi, en) => state.lang === 'vi' ? vi : en;
+function sampleSlot(index) {
+  const peer = samplePeers[index % samplePeers.length];
+  return `<div class="roster-profile" data-sample="${peer}">${poolText('Đang tải hồ sơ mẫu…', 'Loading sample profile…')}</div>`;
+}
+
+async function showSample(container) {
+  const peer = container.dataset.sample;
+  let person;
+  try {
+    const directory = member ? await loadMail() : await (await fetch('/api/people')).json();
+    person = directory.people.find(p => p.sample && p.id === peer);
+  } catch { /* The dialog can retry without closing. */ }
+  if (!container.isConnected) return;
+  if (!person?.cv) {
+    container.innerHTML = `<p>${poolText('Không tải được hồ sơ mẫu.', 'Could not load the sample profile.')}</p>
+      <button class="member-button">${poolText('Thử lại', 'Retry')}</button>`;
+    container.querySelector('button').onclick = () => showSample(container);
+    return;
+  }
+  const { name, headline, skills, summary } = person.cv;
+  const initials = name.split(' ').map(word => word[0]).join('');
+  container.innerHTML = `<div class="roster-id">
+    <span class="avatar" aria-hidden="true">${escape(initials)}</span>
+    <div><small>${poolText('Hồ sơ mẫu', 'Sample profile')}</small>
+      <strong>${escape(name)}</strong><p>${escape(headline)}</p></div></div>
+    <p>${escape(summary)}</p>
+    <div class="roster-skills">${skills.map(skill => badge(skill)).join('')}</div>
+    <div class="roster-actions">
+      ${messageLink(peer)}
+      <a href="${escape(mailURL({profile:peer}))}">${poolText('Xem hồ sơ đầy đủ', 'View full profile')} ${draw('arrow-up-right')}</a>
+    </div>${member ? directoryButton() : ''}`;
+}
+
 function topicReactions(label, key, likes) {
   const pressed = Boolean(likes[key]);
   return '<button class="pill" type="button" aria-label="'+label+'" '+(isMember?'aria-pressed="'+pressed+'" ':'')+
@@ -308,7 +353,7 @@ function dialog(type,id) {
   if (type==='member-registration') return memberDialog('View registration',registrationDetails());
   if (type==='member-profile') {
     const person = rosterMember(id);
-    return memberDialog(person.name,'<p class="member-status">'+person.role+'</p><dl class="member-fields"><dt>Skillsets</dt><dd>'+person.skills+'</dd></dl>');
+    return memberDialog(person.name,'<p class="member-status">'+person.role+'</p><dl class="member-fields"><dt>Skillsets</dt><dd>'+person.skills+'</dd></dl>'+sampleSlot(Number(id)));
   }
   if (type==='new-topic') return memberDialog('New topic',topicComposer(categories.slice(1)));
   if (type==='announcement') {
@@ -340,8 +385,9 @@ function dialog(type,id) {
       '<footer><p>'+(t.registered?'This team has already registered, so it cannot take new members.':'Registration is closed. Requesting to join is unavailable.')+'</p><button class="wide-button" disabled>Request to join</button></footer>'];
   }
   if (type==='profile') {
-    return ['profile-dialog','Member '+id,iconBtn('x','Close','close')+'<div class="dialog-scroll"><span class="avatar large tone-2">M'+id+'</span><h2>Member '+id+'</h2>'+
-      '<h3>About</h3><p>No information available</p><h3>Skillsets</h3><p>Not added</p><h3>Projects</h3><p>No projects yet</p><h3>Competitions</h3><p>No competitions yet</p></div>'];
+    const team = state.dialogs.find(item => item.type === 'team');
+    const index = Number(team.id) + Number(id) - 1;
+    return memberDialog(poolText('Thành viên ', 'Member ') + id, sampleSlot(index));
   }
   if (type==='topic') {
     const t=forumTopics().find(a=>a.id===id);
@@ -379,6 +425,8 @@ function renderOverlays() {
         '<section class="dialog '+className+'" role="dialog" aria-modal="true" aria-label="'+escape(label)+'">'+body+'</section></div>';
     }).join('');
   localize(overlays);
+  const sample = overlays.querySelector('[data-sample]');
+  if (sample) showSample(sample);
   app.inert = state.dialogs.length > 0;
   document.body.classList.toggle('locked',state.dialogs.length>0);
 }
@@ -587,6 +635,7 @@ if (!isDemo) {
     render();
   });
   document.addEventListener('keydown',event=>{
+    if (event.target.closest('dialog')) return;
     if (event.key==='Escape') {
       if (state.dialogs.length) close();
       else if (state.tutorial!==null) actions['guide-close']();

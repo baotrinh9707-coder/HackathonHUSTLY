@@ -1,4 +1,4 @@
-# HACK@HUSTLY · Pool, Tìm đồng đội và Submission Check
+# HACK@HUSTLY · Pool, Tìm đồng đội, Tin nhắn và Submission Check
 
 ## Chạy local
 
@@ -18,6 +18,11 @@ Bản demo chạy ngay với dữ liệu mẫu. Khi server khởi động, giữ
 - [Danh sách dự án](http://127.0.0.1:4173/projects)
 - [Pool HACK@HUSTLY](http://127.0.0.1:4173/competition/1bc0393a-5b01-4608-9a4d-13d2ec9d479e/pool?tab=announcements)
 - [Tìm đồng đội và ghép CV](http://127.0.0.1:4173/people)
+- [Hộp thư thành viên](http://127.0.0.1:4173/messages?member=1)
+- [Người tham gia và các đội trong Pool](http://127.0.0.1:4173/competition/1bc0393a-5b01-4608-9a4d-13d2ec9d479e/pool?member=1&tab=teams)
+- [Lời mời vào team](http://127.0.0.1:4173/messages?member=1&tab=invites)
+- [Chat nhóm Studio Comet](http://127.0.0.1:4173/messages?member=1&team=studio)
+- [Đăng thông báo HACK@HUSTLY với vai trò BTC](http://127.0.0.1:4173/messages?member=1&admin=1&compose=hack)
 - [Build Phase có nút rà hồ sơ](http://127.0.0.1:4173/competition/1bc0393a-5b01-4608-9a4d-13d2ec9d479e/pool?tab=rounds&prototype=1)
 - [Mở demo rà hồ sơ](http://127.0.0.1:4173/demo)
 
@@ -42,7 +47,50 @@ Từ trang chủ, chọn **Đăng nhập → Dùng tài khoản Admin**, hoặc 
 - Khi tài khoản thường (`?member=1`) mở cuộc thi vừa đăng và chọn **Đăng ký**, đơn sẽ xuất hiện trong mục Đơn đăng ký của Admin.
 - Hồ sơ cá nhân, CV và tùy chọn giao diện của Admin được lưu riêng, tách khỏi tài khoản thường. **Cài đặt** có tùy chọn bộ lọc mặc định cho trang chủ và cài đặt thông báo.
 
-Mọi thao tác của Admin chỉ chạy trên bản local và lưu trong trình duyệt. Bản này không tạo cuộc thi hay đơn đăng ký thật trên Hustlyspace.
+Cuộc thi và đơn đăng ký do Admin quản lý chỉ lưu trong trình duyệt của bản local. Bản này không tạo cuộc thi hay đơn đăng ký thật trên Hustlyspace.
+
+## Tin nhắn và thông báo BTC
+
+1. Mở [hồ sơ thành viên](http://127.0.0.1:4173/user/member?member=1) trong cửa sổ thường và một cửa sổ ẩn danh trên cùng máy. Đặt hai tên khác nhau để dễ nhận diện. Cũng có thể dùng một tài khoản thường và một tài khoản Admin trong hai tab.
+2. Chọn **Chia sẻ hồ sơ** và mở liên kết bằng phiên kia, hoặc vào [Tin nhắn mới](http://127.0.0.1:4173/messages?member=1&new=1) rồi tìm theo tên hoặc kỹ năng. Bấm tên để xem hồ sơ công khai, sau đó chọn **Nhắn tin**. Nút này cũng có ở [Tìm đồng đội](http://127.0.0.1:4173/people?member=1#discover). Hai người có thể trò chuyện ngay. Email liên hệ vẫn chỉ hiện khi cả hai bên đồng ý kết nối trong phần ghép CV.
+3. Nhấn **Enter** để gửi, **Shift + Enter** để xuống dòng. Mở hội thoại ở phiên còn lại để trả lời. Hộp thư đang mở kiểm tra cập nhật mỗi 2,5 giây. Các hồ sơ gắn nhãn **Hồ sơ mẫu** chỉ để thử giao diện và không có người thật trả lời.
+4. Với [vai trò Admin](http://127.0.0.1:4173/messages?member=1&admin=1&tab=notices), chọn **Thông báo từ BTC → Tạo thông báo**, chọn cuộc thi, nhập tiêu đề và nội dung rồi đăng. Người tham gia xem được trong kênh BTC và mục **Announcements** của Pool. Mọi tài khoản thành viên demo đều tham gia HACK@HUSTLY. Với cuộc thi tự tạo, chỉ chủ cuộc thi được đăng và danh sách người nhận dựa trên đơn đăng ký local của trình duyệt đã tạo cuộc thi.
+
+Hồ sơ hiển thị cho những người tham gia trên cùng máy chủ local gồm tên, ảnh đại diện, giới thiệu, nhóm, tỉnh thành, trường, chuyên ngành, kỹ năng, liên kết mạng xã hội, dự án công khai và cuộc thi đã khai báo. Tuổi và CV chỉ hiện khi chủ hồ sơ bật chia sẻ. Ngày sinh, giới tính, dự án riêng và email liên hệ không được đưa vào thẻ hồ sơ. Hãy dùng dữ liệu giả khi thử.
+
+Máy chủ lưu lịch sử chat, thông báo và trạng thái đã đọc trong `.local-data/people.json`. Cookie của trình duyệt và vai trò demo quyết định hộp thư. Xóa cookie hoặc đóng hết các cửa sổ ẩn danh sẽ làm mất quyền truy cập phiên đó. Dùng `HUSTLY_PEOPLE_FILE=:memory:` khi muốn chạy thử mà không lưu tệp. Vai trò Admin trong URL chỉ phục vụ mô phỏng. Cần xác thực tài khoản và kiểm tra quyền BTC theo dữ liệu đăng ký phía máy chủ trước khi triển khai công khai.
+
+### Mời vào team từ hồ sơ
+
+1. Vào **Pool → Các team → Người tham gia** hoặc **Tin nhắn → Tin nhắn mới**. Tìm đồng đội theo tên hoặc mã hồ sơ. Bấm tên hoặc ảnh để xem thông tin, sau đó chọn **Nhắn tin** hoặc **Mời vào team**. Hồ sơ gắn nhãn mẫu không nhận lời mời.
+2. Chọn một đội mình làm đội trưởng hoặc chọn **Tạo team mới**. Team mới xuất hiện ở mục **Team đang lập** của HACK@HUSTLY với tối đa 3 người. Việc lập đội trong Pool chưa phải là đăng ký dự thi. Trước khi đồng đội nhận lời, họ chưa có quyền đọc hoặc gửi tin nhắn trong nhóm.
+3. Người nhận vào **Tin nhắn → Lời mời vào team → Đã nhận** để xem thông tin người mời và phản hồi. Chọn **Đồng ý** sẽ thêm họ vào danh sách đội và mở ngay nhóm chat. Đội trưởng có thể thu hồi lời mời đang chờ ở mục **Đã gửi**. Khi đội đủ chỗ, những lời mời còn chờ sẽ hết hiệu lực.
+4. Khi thành viên đã nhận lời, mở **Hoạt động** hoặc **Đội của tôi** để vào lại đội. Với đơn đã nộp trên bản local, danh sách được đồng bộ khi đội trưởng mở lại form chỉnh sửa. Nếu có người vừa nhận lời trong lúc đang chỉnh sửa, hãy tải lại form để tránh ghi đè danh sách mới.
+
+Để thử bằng hai tài khoản riêng, giữ `npm start` chạy tại cổng 4173 rồi chạy `npm run demo:team` ở terminal khác trên máy có Chrome. [Kịch bản demo](scripts/demo-team.mjs) mở hai cửa sổ riêng cho Minh Khuê và Khánh An. Lần đầu, kịch bản dùng trang đăng nhập và trình sửa hồ sơ local để tạo hai hồ sơ hư cấu. Các lần sau dùng lại phiên lưu trong `.local-data/demo-captain` và `.local-data/demo-teammate`. Kịch bản không gửi lời mời hoặc tin nhắn. Nếu hai người đã ở cùng đội, có thể mở nhóm hiện tại hoặc thử với một hồ sơ thứ ba.
+
+### Chat nhóm tự động khi tạo đội
+
+1. Cho từng đồng đội mở [hộp thư](http://127.0.0.1:4173/messages?member=1) bằng một phiên riêng trên cùng máy chủ. Để thử trên một máy, dùng cửa sổ thường và ẩn danh. Hai tab cùng vai trò trong một cửa sổ dùng chung tài khoản.
+2. Đội trưởng mở form đăng ký một cuộc thi có hỗ trợ tạo đội, ví dụ [HT Test 1](http://127.0.0.1:4173/competition/df69a2e6-f6a9-46ce-900c-ca512e61cb18/apply?member=1). Nhập tên đội, trả lời câu hỏi rồi bấm **Tiếp tục**. Ở bước **Thành viên**, chọn **Liên kết tài khoản** và kiểm tra tên cùng mã hồ sơ. Chỉ nhập tên sẽ lưu người đó trong đơn mà chưa cấp quyền chat.
+3. Xác nhận đăng ký để tạo nhóm. Từ **Hoạt động**, đội trưởng chọn **Chat nhóm**. Mỗi tài khoản liên kết tự thấy phòng trong **Tin nhắn → Nhóm của tôi**. Bấm tên nhóm để xem thành viên, mở hồ sơ hoặc nhắn riêng. Dấu chưa đọc được tính riêng cho từng người.
+4. Khi cuộc thi còn mở, đội trưởng có thể chọn **Chỉnh sửa đội** và lưu lại. Mỗi đội trưởng có một nhóm cho mỗi cuộc thi. Đổi tên hoặc cập nhật danh sách giữ nguyên phòng. Thành viên mới chỉ xem được tin từ khi họ tham gia. Người bị gỡ mất quyền truy cập. Nếu thêm lại, họ chỉ thấy các tin gửi sau lần tham gia mới.
+
+Các đơn cũ chỉ có tên được tạo nhóm riêng cho đội trưởng khi mở lại bản demo. Liên kết tài khoản trong đơn để thêm đồng đội. [Studio Comet](http://127.0.0.1:4173/messages?member=1&team=studio) là đội mẫu riêng của mỗi phiên. Để thử trao đổi mà chưa cần đăng ký cuộc thi, chọn [Tạo nhóm](http://127.0.0.1:4173/messages?member=1&newGroup=1) và thêm ít nhất một tài khoản khác. Nhóm tự tạo có thể chỉnh thành viên ngay trong hộp thư.
+
+### Mã nguồn hộp thư
+
+| Phần | Tệp |
+| --- | --- |
+| Hộp thư, hồ sơ và màn hình tạo thông báo | [HTML](public/messages.html) · [CSS](public/messages.css) · [JavaScript](public/messages.js) |
+| Hồ sơ, danh sách người tham gia và lời mời | [invitations.js](public/invitations.js) · [invitations.css](public/invitations.css) · [pool-people.js](public/pool-people.js) |
+| Kiểm thử lời mời | [Quyền và sức chứa](tests/invitations.test.js) · [Hai tài khoản trên trình duyệt](tests/browser/invitations.spec.js) |
+| Nút nhắn tin, số chưa đọc và bảng tin trong các trang hiện có | [mail-entry.js](public/mail-entry.js) · [mail-entry.css](public/mail-entry.css) |
+| Kết nối trình duyệt và máy chủ | [mail-api.js](public/mail-api.js) · [server.mjs](server.mjs) |
+| Phiên, quyền truy cập và lưu trữ | [people-store.js](lib/people-store.js) · [mail-store.js](lib/mail-store.js) |
+| Đăng ký, danh sách đội và chat nhóm | [organizer.js](public/organizer.js) · [member.js](public/member.js) · [team-chat.js](lib/team-chat.js) |
+| Kiểm thử chat nhóm | [Thành viên và lịch sử](tests/team-chat.test.js) · [Tạo đội, sửa đội và trao đổi tin nhắn](tests/browser/team-chat.spec.js) |
+| Kiểm thử | [Dữ liệu và phân quyền](tests/mail.test.js) · [Luồng sử dụng trên trình duyệt](tests/browser/messages.spec.js) |
 
 ## Điều hướng toàn site
 
@@ -85,7 +133,7 @@ Server gửi schema trích xuất trong `lib/cv-reader.js` và kiểm tra dữ l
 
 Luồng **Đọc bằng Gemini** chỉ cần tệp CV. `cv-mau.json` là dữ liệu mẫu để thử form. Tệp JSON đã xuất từ form có thể được nhập lại trực tiếp bằng **Nhập tệp JSON**.
 
-Server chỉ ghi hồ sơ đã xác nhận và lựa chọn ghép đội vào `.local-data/people.json`. Tệp CV gốc được xử lý trong bộ nhớ. Trình duyệt nhận diện chủ hồ sơ qua cookie riêng của bản local. Khi bỏ chọn hiển thị và lưu lại, hồ sơ rời danh bạ và các lời mời, kết nối cũ được gỡ.
+Server ghi hồ sơ đã xác nhận và lựa chọn ghép đội vào cùng tệp với dữ liệu hộp thư. Tệp CV gốc được xử lý trong bộ nhớ. Trình duyệt nhận diện chủ hồ sơ qua cookie riêng của bản local. Khi bỏ chọn hiển thị và lưu lại, CV rời danh bạ ghép đội và các lời mời, kết nối cũ được gỡ. Tin nhắn đã gửi vẫn còn trong hội thoại.
 
 ## AI cho Founder memo
 

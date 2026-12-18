@@ -13,6 +13,8 @@ import {
   requestSquadAnalysis,
   setQuickRole,
 } from './squad-ui.js';
+import { inboxLink, inviteButton, messageLink, mountMail } from './mail-entry.js';
+import { mailURL } from './mail-api.js';
 
 const find = selector => document.querySelector(selector);
 const view = find('#people-view');
@@ -40,12 +42,12 @@ const poolQuery = {tab, member};
 if (entry.get('prototype') === '1') poolQuery.prototype = '1';
 find('#pool-back').href = sitePath(poolPath, poolQuery);
 const home = document.createElement('a');
-home.className = 'back-link';
+home.className = 'back-link people-home';
 home.href = sitePath('/', { member });
-home.innerHTML = draw('compass') + ' Trang chủ';
+home.setAttribute('aria-label', 'Trang chủ');
+home.innerHTML = draw('compass') + '<span>Trang chủ</span>';
 find('#people-theme').before(home);
-home.style.marginLeft = 'auto';
-home.style.marginRight = '12px';
+find('#people-theme').insertAdjacentHTML('beforebegin', inboxLink('theme-control'));
 for (const icon of document.querySelectorAll('[data-icon]')) icon.innerHTML = draw(icon.dataset.icon);
 setupThemeControl(find('#people-theme'));
 
@@ -85,10 +87,11 @@ function commonPoints(person) {
 
 function directoryCard(person) {
   return `<article class="directory-card">
-    <div class="card-top">${avatar(person)}${registration(person)}</div>
+    <div class="card-top">${avatar(person)}<span class="card-notes">${sampleLabel(person)}${registration(person)}</span></div>
     <h3>${escape(person.cv.name)}</h3><p class="role">${escape(person.cv.headline)}</p>
     <div class="skills">${skillsHtml(person.cv.skills.slice(0, 4))}</div>
-    <footer>${profileButton(person)}<span class="card-notes">${sampleLabel(person)}${score(person)}</span></footer>
+    ${score(person)}
+    <footer>${profileButton(person)}${messageLink(person.id, person.cv.name)}</footer>
   </article>`;
 }
 function directoryResults() {
@@ -118,8 +121,8 @@ function contactAction(person) {
     return `<a class="button primary" href="mailto:${escape(address)}">${draw('mail')} ${escape(person.email)}</a>`;
   }
   if (person.choice === 'like') return choiceButton(person, 'clear', 'Rút lời mời', 'rotate-ccw');
-  if (!data.me) return cvLink('Thêm CV để liên hệ');
-  if (!data.me.listed && !person.sample) return cvLink('Bật hiển thị để liên hệ');
+  if (!data.me) return cvLink('Thêm CV để liên hệ qua email');
+  if (!data.me.listed && !person.sample) return cvLink('Bật hiển thị để liên hệ qua email');
   return choiceButton(person, 'like', person.incoming ? 'Đồng ý kết nối' : 'Quan tâm', 'heart', 'primary');
 }
 
@@ -155,7 +158,8 @@ function deck() {
       <div class="deck-top">${registration(p)}${score(p)}</div>
       ${avatar(p, true)}<div class="deck-name"><h3>${escape(p.cv.name)}</h3>${sampleLabel(p)}</div><p class="role">${escape(p.cv.headline)}</p>
       <p class="bio">${escape(p.cv.summary)}</p><div class="skills">${skillsHtml(p.cv.skills)}</div>
-      ${profileButton(p)}<div class="deck-actions">${choiceButton(p, 'pass', 'Bỏ qua', 'x')}${contactAction(p)}</div>
+      <div class="deck-profile">${profileButton(p)}${messageLink(p.id, p.cv.name)}</div>
+      <div class="deck-actions">${choiceButton(p, 'pass', 'Bỏ qua', 'x')}${contactAction(p)}</div>
     </article>
     <aside class="deck-aside"><span class="queue-count">${deckPeople.length} hồ sơ chờ xem</span>${commonPoints(p)}
       <p class="hint">Vuốt trái để bỏ qua, vuốt phải để quan tâm. Hai bên cùng quan tâm sẽ mở email liên hệ.</p>
@@ -197,7 +201,7 @@ function connections() {
   view.innerHTML = `<div class="section-title"><div><h2>Kết nối</h2><p>Xem lời mời thi cùng và liên hệ những người đã ghép đôi.</p></div><button class="button compact" data-refresh>${draw('refresh-cw')} Làm mới</button></div>` +
     groups.map(([title, people, empty]) => `<section class="connection-section"><h3>${title} <span>${people.length}</span></h3>
       ${people.length ? people.map(p => `<article class="connection-row">${avatar(p)}<div class="connection-person"><strong>${escape(p.cv.name)}</strong><small>${escape(p.cv.headline)}</small>${profileButton(p)}</div>
-        <div class="actions">${contactAction(p)}${p.connected ? choiceButton(p, 'clear', 'Gỡ kết nối', 'x', 'compact') : ''}</div></article>`).join('') : `<p class="empty-line">${empty}</p>`}
+        <div class="actions">${messageLink(p.id, p.cv.name)}${contactAction(p)}${p.connected ? choiceButton(p, 'clear', 'Gỡ kết nối', 'x', 'compact') : ''}</div></article>`).join('') : `<p class="empty-line">${empty}</p>`}
     </section>`).join('');
 }
 function timeline(cv) {
@@ -218,7 +222,11 @@ function showProfile(id) {
       <h3>Kỹ năng</h3><div class="skills">${skillsHtml(p.cv.skills)}</div>
       ${p.cv.interests.length ? '<h3>Lĩnh vực quan tâm</h3><p>' + escape(p.cv.interests.join(' · ')) + '</p>' : ''}
       <h3>Kinh nghiệm và dự án</h3>${timeline(p.cv)}${commonPoints(p)}
-    </div><div class="dialog-foot">${contactAction(p)}</div>`;
+      ${p.sample ? `<a class="real-people" href="${escape(mailURL({ new: 1 }))}">${draw('users-round')} Tìm thành viên để mời vào team ${draw('arrow-up-right')}</a>` : ''}
+      ${!p.sample && member ? `<a class="real-people" href="${escape(mailURL({ profile: p.id }))}">${draw('user-round')} Xem hồ sơ đầy đủ ${draw('arrow-up-right')}</a>` : ''}
+    </div><div class="dialog-foot actions">
+      ${p.sample ? '' : inviteButton(p.id)}${messageLink(p.id)}${contactAction(p)}
+    </div>`;
   if (!dialog.open) dialog.showModal();
 }
 
@@ -366,4 +374,4 @@ window.addEventListener('hashchange', () => {
   if (route() === 'connections' || route() === 'discover') refresh();
 });
 window.addEventListener('focus', () => { if (data && route() === 'connections') refresh(); });
-refresh();
+refresh().then(mountMail);
