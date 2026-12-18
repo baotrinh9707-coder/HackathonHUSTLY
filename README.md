@@ -23,10 +23,6 @@ Bản demo chạy ngay với dữ liệu mẫu. Khi server khởi động, giữ
 - [Lời mời vào team](http://127.0.0.1:4173/messages?member=1&tab=invites)
 - [Chat nhóm Studio Comet](http://127.0.0.1:4173/messages?member=1&team=studio)
 - [Đăng thông báo HACK@HUSTLY với vai trò BTC](http://127.0.0.1:4173/messages?member=1&admin=1&compose=hack)
-- [Build Phase có nút rà hồ sơ](http://127.0.0.1:4173/competition/1bc0393a-5b01-4608-9a4d-13d2ec9d479e/pool?tab=rounds&prototype=1)
-- [Mở demo rà hồ sơ](http://127.0.0.1:4173/demo)
-
-Trong demo, bấm **Rà hồ sơ** với form trống hoặc bỏ chọn một mục để xem trạng thái cần bổ sung. Sau đó bấm **Sửa hồ sơ**, chọn **Dùng hồ sơ mẫu**, rà lại và **Xác nhận hồ sơ demo**. Kết quả cho thấy câu nào trong memo khớp từng câu hỏi của BTC và mục nào còn thiếu. Quyền mở Drive, số trang, thời lượng video và khả năng bấm prototype lấy từ xác nhận của người dùng. Xác nhận cuối chỉ chạy trong prototype local.
 
 ## Bật chế độ thành viên local
 
@@ -142,10 +138,6 @@ Server gửi schema trích xuất trong `lib/cv-reader.js` và kiểm tra dữ l
 Luồng **Đọc bằng Gemini** chỉ cần tệp CV. `cv-mau.json` là dữ liệu mẫu để thử form. Tệp JSON đã xuất từ form có thể được nhập lại trực tiếp bằng **Nhập tệp JSON**.
 
 Server ghi hồ sơ đã xác nhận và lựa chọn ghép đội vào cùng tệp với dữ liệu hộp thư. Tệp CV gốc được xử lý trong bộ nhớ. Trình duyệt nhận diện chủ hồ sơ qua cookie riêng của bản local. Khi bỏ chọn hiển thị và lưu lại, CV rời danh bạ ghép đội và các lời mời, kết nối cũ được gỡ. Tin nhắn đã gửi vẫn còn trong hội thoại.
-
-## AI cho Founder memo
-
-Mặc định prototype chạy offline với bộ quy tắc minh họa. Cấu hình cả OPENAI_API_KEY và OPENAI_MODEL trên server để bật chế độ đối chiếu memo bằng mô hình cho hồ sơ nhập tay. Hồ sơ mẫu luôn dùng kết quả theo quy tắc. Chế độ mô hình chỉ gửi nội dung memo và rubric, dùng kết quả có cấu trúc, rồi kiểm tra lại từng trích dẫn với memo. Khóa nằm ở server. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
 ## Phạm vi đối chiếu
 

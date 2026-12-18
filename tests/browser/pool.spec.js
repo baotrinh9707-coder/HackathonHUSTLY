@@ -124,29 +124,4 @@ test('desktop summary, placeholder tab, theme and Vietnamese controls',async({pa
   await expect(page.getByRole('tabpanel',{name:'Thông báo'})).toBeVisible();
 });
 
-test('enhanced round leads to demo, blocks incomplete draft then confirms sample',async({page})=>{
-  await page.goto(poolPath+'?tab=rounds&prototype=1');
-  await page.getByRole('link',{name:'Rà hồ sơ',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Rà hồ sơ trước khi nộp'})).toBeVisible();
-  await expect(page.getByText(/Rounds hiển thị 21:00/)).toBeVisible();
-  await page.getByRole('button',{name:'Rà hồ sơ',exact:true}).click();
-  await expect(page.getByText('7 mục hồ sơ cần bổ sung · 5 mục memo cần xem lại')).toBeVisible();
-  await expect(page.getByRole('button',{name:'Xác nhận hồ sơ demo'})).toBeDisabled();
-  await page.getByRole('button',{name:'Sửa hồ sơ'}).click();
-  await page.getByRole('button',{name:'Dùng hồ sơ mẫu'}).click();
-  await expect(page.getByRole('textbox',{name:'Tên đội'})).toHaveValue('TeamABC');
-  await page.getByRole('button',{name:'Rà hồ sơ',exact:true}).click();
-  await expect(page.getByText('0 mục hồ sơ cần bổ sung · 0 mục memo cần xem lại')).toBeVisible();
-  await page.getByRole('button',{name:'Xác nhận hồ sơ demo'}).click();
-  await expect(page.getByRole('heading',{name:'Đã xác nhận hồ sơ demo'})).toBeVisible();
-});
-
-test('review endpoint returns bounded demo evidence',async({request})=>{
-  const response=await request.post('/api/review',{data:{memo:'Vấn đề quan sát: Ảnh minh họa trang Rounds có hạn nộp khác booklet.'}});
-  expect(response.status()).toBe(200);
-  const body=await response.json();
-  expect(body.mode).toBe('demo');
-  expect(body.items).toHaveLength(5);
-  expect(body.items.find(item=>item.id==='problem')?.label).toBe('found');
-});
 

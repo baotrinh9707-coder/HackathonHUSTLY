@@ -40,7 +40,7 @@ const labels = {
   'View registration':'Xem hồ sơ đăng ký','View in Teams':'Xem trong danh sách đội','Read-only application':'Hồ sơ chỉ đọc',
   'Team name':'Tên đội','Team slogan':'Khẩu hiệu','Discovery source':'Biết đến cuộc thi qua','Our journey':'Tiến trình của đội',
   'Captain':'Đội trưởng','Member':'Thành viên','Passed':'Đã qua','Not taking part in this round':'Không tham gia vòng này',
-  'Not open yet':'Chưa mở','Open the prototype checklist':'Mở checklist rà hồ sơ',
+  'Not open yet':'Chưa mở',
   'Unread':'Chưa đọc','New activity':'Có hoạt động mới','Announcements for this round':'Thông báo của vòng này',
   'New topic':'Tạo chủ đề','Category':'Danh mục','Choose a category':'Chọn danh mục','Title':'Tiêu đề','Content':'Nội dung',
   'Post anonymously':'Đăng ẩn danh','Post locally':'Đăng trong demo','Anonymous':'Ẩn danh',

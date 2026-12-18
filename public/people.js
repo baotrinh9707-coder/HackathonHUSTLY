@@ -39,7 +39,6 @@ const member = entry.get('member') === '1';
 const validTabs = [...tabs.map(([id]) => id), 'coming-soon', ...(member ? ['myTeam'] : [])];
 const tab = validTabs.includes(entry.get('tab')) ? entry.get('tab') : (member ? 'myTeam' : 'teams');
 const poolQuery = {tab, member};
-if (entry.get('prototype') === '1') poolQuery.prototype = '1';
 find('#pool-back').href = sitePath(poolPath, poolQuery);
 const home = document.createElement('a');
 home.className = 'back-link people-home';

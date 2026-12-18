@@ -239,7 +239,7 @@ function activities() {
     'Cuộc thi': rows(lang('Cuộc thi đã tham gia',"Competitions You've Joined"),
       contests.filter(c => joined[c.slug] || (!admin && c.slug === eventUrl.slice(3))), c => c.slug === eventUrl.slice(3)
         ? `<div class="site-card detail-card"><h3>HACK@HUSTLY</h3><p>Studio Comet · Build Phase</p>
-            <div class="site-actions joined-actions">${teamChatLink('studio')}${anchor('Mở My Team',href(poolPath,{tab:'myTeam'}),true)}${anchor('Rà hồ sơ',href('/demo'))}${noticeLink()}</div></div>`
+            <div class="site-actions joined-actions">${teamChatLink('studio')}${anchor('Mở My Team',href(poolPath,{tab:'myTeam'}),true)}${noticeLink()}</div></div>`
         : eventCard(c) + `<div class="site-actions joined-actions">${teamChatLink(c.slug, joined[c.slug].team)}
             ${c.status === 'Open' ? anchor(lang('Sửa thành viên', 'Edit members'), href('/competition/' + (c.id || c.slug) + '/apply')) : ''}
             ${organizerRole(c) ? noticeLink() : ''}</div>`, states) +

@@ -24,9 +24,7 @@ test('member mode shows the locked application and participation by round', asyn
   await expect(rounds.getByText('Not submitted', { exact:true })).toBeVisible();
   await expect(rounds.getByText('Not taking part in this round', { exact:true })).toBeVisible();
   await expect(rounds.getByRole('button', { name:'Add rule' })).toHaveCount(0);
-  await rounds.getByRole('link', { name:'Open the prototype checklist' }).click();
-  await expect(page).toHaveURL(/\/demo\?member=1$/);
-  await page.getByRole('link', { name:'Về Rounds & submit' }).click();
+  await expect(rounds.getByRole('link', { name:'Open the prototype checklist' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name:'My team' })).toBeVisible();
   await expect(rounds).toBeVisible();
 

@@ -1,6 +1,5 @@
 import {poolPath, briefUrl, eventUrl, sitePath, tabs, announcements, rounds, skills, teams, topics, guide, about} from './data.js';
 import {draw, escape, read, save, countdown, linkify} from './ui.js';
-import {renderCheck, setupCheck} from './submission.js';
 import {translate} from './vi.js';
 import {contests as siteContests} from './site-data.js';
 import {buildSquadForContest} from './matching.js';
@@ -28,11 +27,8 @@ const app = document.querySelector('#app');
 const overlays = document.querySelector('#overlays');
 const notices = document.querySelector('#notifications');
 const params = new URLSearchParams(location.search);
-const isDemo = location.pathname === '/demo';
-const isEnhanced = params.get('prototype') === '1';
 const isMember = member || params.get('tab') === 'myTeam';
 if (isMember && !member) location.replace(sitePath(location.pathname, {...Object.fromEntries(params), member:true}));
-const demoPath = sitePath('/demo', {member:isMember});
 const filterDefaults = {status:'Any', skills:[], size:'Any', spots:'Any', sort:'Recommended'};
 const coming = ['coming-soon','Coming soon','Soon',''];
 const primaryTabs = isMember ? [...tabs,['myTeam','My team','My team','']] : tabs;
@@ -101,17 +97,12 @@ function desktopHighlights() {
 }
 
 function render() {
-  if (isDemo) {
-    app.innerHTML = renderCheck();
-    setupCheck(app);
-    return;
-  }
   document.documentElement.dataset.theme=state.theme;
   document.documentElement.lang=state.lang;
   const panel = {announcements:announcementsPanel, teams:teamsPanel, rounds:roundsPanel, discussion:discussionPanel, myTeam:myTeamPanel, 'coming-soon':comingSoon}[state.tab];
   app.innerHTML = poolHeader()+'<main class="pool"><header class="event-title"><p><i></i>Build Phase · in progress</p>'+
     '<div class="pool-event-links"><h1><button data-action="info">HACK@HUSTLY <span>'+draw('pool-info')+'</span></button></h1>'+
-    '<div class="pool-connect">'+directoryButton()+'<a class="pool-people-link" href="'+escape(sitePath('/people',{member:isMember,tab:state.tab,...(isEnhanced?{prototype:'1'}:{})}))+'">'+draw('users')+' Find teammates '+draw('arrow-up-right')+'</a></div></div></header>'+
+    '<div class="pool-connect">'+directoryButton()+'<a class="pool-people-link" href="'+escape(sitePath('/people',{member:isMember,tab:state.tab}))+'">'+draw('users')+' Find teammates '+draw('arrow-up-right')+'</a></div></div></header>'+
     (isMember?'<p class="member-mode-note">'+(admin?poolText('Demo quản trị viên','Admin demo'):poolText('Demo thành viên','Member demo'))+' · '+poolText('Tin nhắn và thông báo được lưu trên máy chủ demo.', 'Messages and announcements are stored on the demo server.')+'</p>':'')+desktopHighlights()+
     (state.tab === 'teams' ? '<div class="mobile-summary">'+roundSummary()+(isMember?memberSummary():visitor())+'</div>' : '')+
     '<hr class="main-divider"><div id="section-panel" role="tabpanel" aria-labelledby="tab-'+state.tab+'">'+panel()+'</div></main>'+support();
@@ -216,13 +207,13 @@ function roundsPanel() {
     '</ul></nav><article><header><h2>'+round.name+'</h2>'+badge(round.status==='Ongoing'?'Live':round.status,phase[state.round])+'</header>'+
     '<div class="round-details"><section class="surface"><h3 class="kicker">Schedule</h3><dl><div><dt>Opens</dt><dd>'+round.opens+'</dd></div><div><dt>Submission deadline</dt><dd>'+round.closes+'</dd></div></dl></section>'+
     (round.deadline?'<section class="surface time-card"><h3 class="kicker">'+(state.round===1?'Time left to submit':'Opens in')+'</h3>'+timer(round.deadline)+'</section>':'')+
-    '</div>'+(isMember?memberRoundDetails():'')+(isEnhanced&&state.round===1?'<section class="surface rules"><h3>Rà hồ sơ trước khi nộp</h3><p>Đối chiếu hồ sơ và Founder memo theo booklet.</p><a class="pill selected" href="'+demoPath+'">'+draw('sparkles')+' Rà hồ sơ</a></section>':'')+
+    '</div>'+(isMember?memberRoundDetails():'')+
     roundRules()+(isMember?roundAnnouncements():'')+'</article></div>';
 }
 function memberRoundDetails() {
   const content = [
     '<button class="member-button" data-action="member-registration">View registration</button>',
-    '<p>Not submitted</p><a class="member-button" href="'+demoPath+'">Open the prototype checklist</a>',
+    '<p>Not submitted</p>',
     '',
   ];
   return '<section class="member-card"><h3>Your participation</h3><p>'+roundParticipation[state.round]+'</p>'+content[state.round]+'</section>';
@@ -525,7 +516,7 @@ const actions = {
 };
 Object.keys(optionGroups).forEach(k=>actions['filter-'+k]=v=>{state.filterDraft[k]=v;refreshFilter();});
 
-if (!isDemo) {
+{
   document.addEventListener('click', async event=>{
     const roleBtn = event.target.closest('[data-squad-role]');
     if (roleBtn) {
