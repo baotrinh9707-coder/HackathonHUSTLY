@@ -29,11 +29,11 @@
 - **Các tính năng mới được phát triển thêm:**
   1. **AI Squad-Builder (Tìm & Ghép đội):**
      - **Chọn vai trò nhanh (Quick Role):** Cho phép người dùng chưa có CV chọn nhanh vai trò để nhận gợi ý cuộc thi và đội hình phù hợp.
-     - **Đọc CV PDF/DOCX/ảnh bằng AI ([`lib/cv-reader.js`](lib/cv-reader.js)):** Dùng `gemini-3.5-flash-lite` (fallback `gemini-3.1-flash-lite`, retry khi gặp `429`/`503`) trích xuất CV theo JSON Schema cố định để đưa vào bản nháp.
-     - **Ghép đội hình bổ trợ theo thể lệ ([`public/matching.js`](public/matching.js)):** Tính điểm tương đồng từ thẻ đã xác nhận (70% kỹ năng, 30% lĩnh vực quan tâm), chuẩn hóa tên công nghệ tương đương (ví dụ `React.js` / `React`).
-     - **AI phân tích độ hợp đội hình ([`lib/squad-ai.js`](lib/squad-ai.js)):** Phân tích on-demand tổ hợp đội hình theo chủ đề cuộc thi, chỉ rõ đóng góp từng người và cảnh báo kỹ năng còn thiếu (`gapWarning`).
+     - **Đọc CV PDF/DOCX/ảnh bằng AI:** Dùng `gemini-3.5-flash-lite` (fallback `gemini-3.1-flash-lite`, retry khi gặp `429`/`503`) trích xuất CV theo JSON Schema cố định để đưa vào bản nháp.
+     - **Ghép đội hình bổ trợ theo thể lệ:** Tính điểm tương đồng từ thẻ đã xác nhận (70% kỹ năng, 30% lĩnh vực quan tâm), chuẩn hóa tên công nghệ tương đương (ví dụ `React.js` / `React`).
+     - **AI phân tích độ hợp đội hình:** Phân tích on-demand tổ hợp đội hình theo chủ đề cuộc thi, chỉ rõ đóng góp từng người và cảnh báo kỹ năng còn thiếu (`gapWarning`).
   - *Điểm nối:* Chuyển trực tiếp đội hình AI gợi ý sang luồng **gửi lời mời thật** trong hộp thư.
-  2. **Team Chat & Lời mời (Chốt đội & Giao tiếp — [`lib/people-store.js`](lib/people-store.js), [`lib/team-chat.js`](lib/team-chat.js)):**
+  2. **Team Chat & Lời mời (Chốt đội & Giao tiếp):**
      - **Mời vào đội (1 chạm / cả squad) & Phản hồi lời mời:** Gửi lời mời thật có kiểm soát sức chứa đội; người nhận chọn **Đồng ý** hoặc **Từ chối**.
      - **Chat nhóm tự động theo đội thi:** Tự động mở phòng chat nhóm ngay khi thành viên chấp nhận lời mời hoặc khi đội trưởng nộp đơn dự thi.
      - **Nhắn tin 1-1 bảo mật email:** Cho phép trao đổi trực tiếp mà vẫn ẩn email cá nhân cho tới khi hai bên đồng ý kết nối.
