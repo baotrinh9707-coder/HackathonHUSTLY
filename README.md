@@ -15,6 +15,12 @@
   - **Ghép đội có cố vấn AI:** Phân tích điểm mạnh và lỗ hổng kỹ năng của đội hình 2–3 người theo thể lệ cuộc thi.
   - **Chốt đội tại chỗ:** Mời đồng đội → chấp nhận lời mời là tự động mở **Chat nhóm** và đồng bộ **Thông báo BTC** ngay trong `/pool`, không rò rỉ sang nền tảng ngoài.
 
+### Giao diện nổi bật
+
+| AI Squad-Builder & Gemini Advisor (`/people`) | Team Chat, Lời mời & Thông báo BTC (`/messages`) |
+| :---: | :---: |
+| ![AI Squad-Builder](docs/screenshots/squad-builder.png) | ![Team Chat & Messages](docs/screenshots/team-chat.png) |
+
 ---
 
 ## 2. Mô tả kỹ thuật
