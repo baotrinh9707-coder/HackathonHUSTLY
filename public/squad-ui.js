@@ -9,7 +9,10 @@ import {
   roleMeta,
 } from './matching.js';
 
-import { admin, scoped } from './session.js';
+import { eventUrl, sitePath } from './data.js';
+import { openTeamInvite } from './invitations.js';
+import { loadMail, mailURL } from './mail-api.js';
+import { admin, localProfile, member, scoped } from './session.js';
 
 const QUICK_ROLE_KEY = scoped('hustly-quick-role');
 const roleHeaders = admin ? { 'X-Demo-Role': 'admin' } : {};
@@ -62,7 +65,7 @@ export function getActiveProfile(peopleData) {
 export async function ensureQuickProfile(roleId, contestSlug) {
   const data = await loadPeopleData();
   if (data.me) return data;
-  const cv = quickCvForRole(roleId, 'Bạn (Đi lẻ)');
+  const cv = quickCvForRole(roleId, localProfile().name);
   const res = await fetch('/api/people/profile', {
     method: 'POST',
     headers: { ...roleHeaders, 'Content-Type': 'application/json' },
@@ -81,6 +84,88 @@ export async function ensureQuickProfile(roleId, contestSlug) {
   }
   cachedPeopleData = await res.json();
   return cachedPeopleData;
+}
+
+// The Pool and inbox know HACK@HUSTLY as "hack". Other contests use their slug.
+const contestEvent = contest => contest.slug === eventUrl.slice(3) ? 'hack' : contest.slug;
+let inbox = null;
+let inboxRequested = false;
+const shown = new Map();
+
+function loadInbox() {
+  if (!member || inboxRequested) return;
+  inboxRequested = true;
+  loadMail().then(repaint).catch(() => { inboxRequested = false; });
+}
+function repaint(snapshot) {
+  inbox = snapshot;
+  for (const [key, { person, contest }] of shown) {
+    const slot = document.querySelector(`[data-squad-slot="${CSS.escape(key)}"]`);
+    if (!slot) { shown.delete(key); continue; }
+    const html = memberActions(person, contest);
+    if (slot.dataset.state !== html) { slot.innerHTML = html; slot.dataset.state = html; }
+  }
+  for (const bar of document.querySelectorAll('[data-squad-invite-all]')) {
+    const open = bar.dataset.squadInviteAll.split(',').filter(id => inviteState(id, bar.dataset.event) === 'open');
+    bar.hidden = open.length < 2;
+  }
+}
+// Both events carry a full inbox snapshot: a poll, or an invitation sent on this page.
+window.addEventListener('mail-updated', ({ detail }) => repaint(detail));
+window.addEventListener('team-invite-change', ({ detail }) => repaint(detail.snapshot));
+
+const ownTeam = event => inbox?.groups.find(g => !g.sample && g.captain === inbox.me.id && g.event === event);
+function inviteState(id, event) {
+  const team = ownTeam(event);
+  if (team?.members.some(m => m.id === id)) return 'joined';
+  if (team && inbox.invitations.some(i => i.group === team.id && i.to === id && i.status === 'pending')) return 'pending';
+  return team && team.members.length >= team.max ? 'full' : 'open';
+}
+
+function memberActions(person, contest) {
+  const button = (label, icon, disabled = false) =>
+    `<button type="button" class="site-btn ${disabled ? '' : 'primary'}" data-squad-invite="${esc(person.id)}" data-contest-slug="${esc(contest.slug)}" ${disabled ? 'disabled' : ''}>${draw(icon)} ${label}</button>`;
+  const connected = person.connected ? `<span class="squad-connected">${draw('check')} Đã kết nối · ${esc(person.email)}</span>` : '';
+  // A sample has no one behind it to accept, so it only demonstrates the CV match.
+  if (person.sample) return (connected || button(person.choice === 'like' ? 'Đã quan tâm' : 'Quan tâm', person.choice === 'like' ? 'check' : 'heart', person.choice === 'like'))
+    + '<small class="squad-sample">Hồ sơ mẫu · không nhận lời mời vào đội</small>';
+  const event = contestEvent(contest);
+  const state = inviteState(person.id, event);
+  const chat = () => `<a class="read-link" href="${esc(mailURL({ group: ownTeam(event).id }))}">${draw('messages-square')} Mở nhóm chat</a>`;
+  if (state === 'joined') return `<span class="squad-connected">${draw('check')} Đã vào đội</span>${chat()}`;
+  if (state === 'pending') return button('Đã gửi lời mời', 'check', true) + chat();
+  if (state === 'full') return button('Đội đã đủ người', 'users', true);
+  return connected + button('Mời vào đội', 'user-round-plus');
+}
+
+// Shared by the event page, Pool and /people. Returns a notice, or '' when the dialog reports the result.
+export async function handleSquadInvite(button, contest, peopleData) {
+  const ids = (button.dataset.squadInviteAll ?? button.dataset.squadInvite).split(',');
+  const person = peopleData?.people.find(p => p.id === ids[0]);
+  if (person?.sample) {
+    await inviteTeammate(person.id, getQuickRole() || 'tech', contest.slug);
+    return 'Đã lưu quan tâm tới hồ sơ mẫu. Hồ sơ mẫu không nhận lời mời vào đội.';
+  }
+  if (!member) {
+    const here = new URL(location.href);
+    here.hash = location.pathname === '/people' ? 'match' : 'squad-builder';
+    location.assign(sitePath('/auth/login', { next: here.pathname + here.search + here.hash }));
+    return '';
+  }
+  const event = contestEvent(contest);
+  const open = ids.filter(id => inviteState(id, event) === 'open');
+  await openTeamInvite(open.length ? open : ids, {
+    event, title: contest.title, max: Number(contest.max) || parseTeamBounds(contest.team).max,
+  });
+  return '';
+}
+
+// The builder loads after the page, so the browser cannot follow its link on its own.
+let followed = false;
+export function followSquadLink() {
+  if (followed || location.hash !== '#squad-builder') return;
+  followed = true;
+  document.querySelector('#squad-builder')?.scrollIntoView({ block: 'start' });
 }
 
 export async function inviteTeammate(personId, roleId, contestSlug) {
@@ -165,6 +250,10 @@ export function renderSquadBuilderSection(contest, peopleData, { peopleHref = '/
   const squad = profile ? buildSquadForContest(contest, profile, peopleData?.people ?? []) : null;
   const cacheKey = squad ? `${contest.slug}:${squad.myRole}:${squad.members.map(m => m.person.id).join(',')}` : '';
   const analysis = cacheKey ? analysisCache.get(cacheKey) : null;
+  const event = contestEvent(contest);
+  const real = squad?.members.filter(({ person }) => !person.sample).map(({ person }) => person.id) ?? [];
+  const canInviteAll = real.filter(id => inviteState(id, event) === 'open').length > 1;
+  if (real.length) loadInbox();
 
   return `<section id="squad-builder" class="site-card squad-builder ${compact ? 'compact' : ''}" aria-label="AI Squad-Builder">
     <div class="squad-builder-head">
@@ -187,8 +276,8 @@ export function renderSquadBuilderSection(contest, peopleData, { peopleHref = '/
       </div>
       <div class="squad-members-grid">
         ${squad.members.map(({ person, fit }) => {
-          const invited = person.choice === 'like';
-          const connected = person.connected;
+          const key = contest.slug + ':' + person.id;
+          shown.set(key, { person, contest });
           return `<article class="squad-member-card">
             <div class="squad-member-top">
               <span class="squad-role-tag">${esc(roleMeta(fit.role).short)}</span>
@@ -198,17 +287,12 @@ export function renderSquadBuilderSection(contest, peopleData, { peopleHref = '/
             <p class="squad-member-role">${esc(person.cv.headline)}</p>
             <ul class="squad-reasons">${fit.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
             <div class="squad-member-skills">${person.cv.skills.slice(0, 3).map(s => `<span>${esc(s)}</span>`).join('')}</div>
-            <div class="squad-member-actions">
-              ${connected
-                ? `<span class="squad-connected">${draw('check')} Đã kết nối · ${esc(person.email)}</span>`
-                : `<button type="button" class="site-btn ${invited ? '' : 'primary'}" data-squad-invite="${esc(person.id)}" data-contest-slug="${esc(contest.slug)}" ${invited ? 'disabled' : ''}>
-                    ${invited ? `${draw('check')} Đã gửi lời mời` : `${draw('heart')} Mời vào đội`}
-                  </button>`}
-            </div>
+            <div class="squad-member-actions" data-squad-slot="${esc(key)}">${memberActions(person, contest)}</div>
           </article>`;
         }).join('')}
       </div>
       <div class="squad-ai-bar">
+        ${real.length > 1 ? `<button type="button" class="site-btn primary" data-squad-invite-all="${esc(real.join(','))}" data-event="${esc(event)}" data-contest-slug="${esc(contest.slug)}" ${canInviteAll ? '' : 'hidden'}>${draw('users-round')} Mời cả đội hình</button>` : ''}
         <button type="button" class="site-btn primary" data-squad-analyze="${esc(contest.slug)}">${draw('sparkles')} Phân tích đội hình bằng Gemini</button>
         ${peopleHref.startsWith('#') ? '' : `<a class="site-btn" href="${esc(peopleHref.includes('#') ? peopleHref : peopleHref + '#match')}">${draw('users')} Xem thêm ứng viên trong /people</a>`}
       </div>

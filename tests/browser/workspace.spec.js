@@ -99,6 +99,12 @@ test('organizer drafts, validates, publishes and receives a local registration',
 });
 
 test('squad invitations and AI analysis preserve both local profiles', async ({page}) => {
+  // Other tests share this server. Keep this one on the bundled sample profiles.
+  await page.route('**/api/people', async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    await route.fulfill({ response, json: { ...json, people: json.people.filter(p => p.sample) } });
+  });
   await page.goto('/c/mit-50k'+admin);
   await page.locator('[data-squad-role="tech"]').click();
   const invite = page.locator('[data-squad-invite]').first();

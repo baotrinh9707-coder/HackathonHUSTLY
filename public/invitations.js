@@ -1,5 +1,5 @@
 import { draw, escape as esc } from './ui.js';
-import { member } from './session.js';
+import { localProfile, member } from './session.js';
 import { formatDate } from './cv.js';
 import { loadMail, postMail, memberTag, mailURL } from './mail-api.js';
 
@@ -46,21 +46,30 @@ function avatar(p) {
   return `<span class="ti-avatar tint-${avatarTint(p)}" aria-hidden="true">${image ? `<img src="${esc(p.avatar)}" alt="">` : esc(initials)}</span>`;
 }
 
-export async function openTeamInvite(peerId) {
-  if (!member) return location.assign(mailURL({ profile: peerId }));
+// `target` is one profile id or a suggested squad. With `contest` ({ event, title, max }),
+// invitations go to the captain's team for that contest, created on first use.
+export async function openTeamInvite(target, contest = null) {
+  const peerIds = [target].flat();
+  if (!member) return location.assign(mailURL({ profile: peerIds[0] }));
   const dialog = modal('team-invite', 'Mời vào team');
   if (!dialog) return;
   try {
     const mail = await loadMail();
     if (!dialog.open) return;
-    const p = mail.people.find(person => person.id === peerId);
-    if (!p?.available || p.sample) return fallback(dialog, 'Không thể gửi lời mời cho hồ sơ này.');
-    const teams = mail.groups.filter(g => !g.sample && g.captain === mail.me.id);
-    const reason = g => g.members.some(m => m.id === peerId) ? 'Đã là thành viên' :
+    let peers = peerIds.map(id => mail.people.find(person => person.id === id)).filter(p => p?.available && !p.sample);
+    if (!peers.length) return fallback(dialog, 'Không thể gửi lời mời cho hồ sơ này.');
+    const teams = mail.groups.filter(g => !g.sample && g.captain === mail.me.id && (!contest || g.event === contest.event));
+    const blocker = (g, p) => g.members.some(m => m.id === p.id) ? 'Đã là thành viên' :
       g.members.length >= g.max ? 'Đã đủ người' :
-      mail.invitations.some(i => i.group === g.id && i.to === peerId && i.status === 'pending') ? 'Đang chờ trả lời' : '';
+      mail.invitations.some(i => i.group === g.id && i.to === p.id && i.status === 'pending') ? 'Đang chờ trả lời' : '';
+    // A team stays selectable while at least one person can still be invited.
+    const reason = g => peers.every(p => blocker(g, p)) ? blocker(g, peers[0]) : '';
     const first = teams.find(g => !reason(g));
-    const canCreate = !teams.some(g => g.draft);
+    const canCreate = contest ? !teams.length : !teams.some(g => g.draft);
+    const pool = !contest || contest.event === 'hack';
+    const createHint = pool ? 'Team có tối đa 3 người, gồm cả bạn. Team sẽ hiển thị trong Pool HACK@HUSTLY. Bạn vẫn cần đăng ký dự thi riêng.' :
+      `Team cho ${contest.title}, tối đa ${contest.max} người gồm cả bạn. Nhóm chat được tạo ngay. Bạn vẫn cần đăng ký dự thi riêng.`;
+    const suggested = contest ? ('Đội của ' + localProfile().name).slice(0, 100) : '';
     const choices = teams.map(g => {
       const blocked = reason(g);
       const detail = [g.eventTitle || 'Nhóm riêng tư', g.members.length + '/' + g.max + ' thành viên'].join(' · ');
@@ -72,13 +81,13 @@ export async function openTeamInvite(peerId) {
     dialog.innerHTML = `<header><h2>Mời vào team</h2>${closeBtn}</header>
       <form>
         <div class="ti-content">
-          <div class="ti-peer">${avatar(p)}<span><strong>${esc(p.name)}</strong><small>${esc(memberTag(p))}</small></span></div>
+          ${peers.map(p => `<div class="ti-peer">${avatar(p)}<span><strong>${esc(p.name)}</strong><small>${esc(memberTag(p))}</small></span></div>`).join('')}
           <fieldset><legend>Chọn team của bạn</legend>${choices}
           ${canCreate ? `<label class="ti-option">
             <input type="radio" name="team" value="" aria-label="Tạo team mới" ${first ? '' : 'checked'}>
-            <span><strong>Tạo team mới</strong><small>Team có tối đa 3 người, gồm cả bạn. Team sẽ hiển thị trong Pool HACK@HUSTLY. Bạn vẫn cần đăng ký dự thi riêng.</small></span>
+            <span><strong>Tạo team mới</strong><small>${esc(createHint)}</small></span>
           </label>
-          <label class="ti-name">Tên team<input type="text" name="teamName" maxlength="100" placeholder="Nhập tên team" required></label>` : ''}
+          <label class="ti-name">Tên team<input type="text" name="teamName" maxlength="100" placeholder="Nhập tên team" value="${esc(suggested)}" required></label>` : ''}
           </fieldset>
         </div>
         <footer><p role="alert">${!first && !canCreate ? 'Hiện chưa có team phù hợp để mời thành viên này.' : ''}</p>
@@ -91,7 +100,10 @@ export async function openTeamInvite(peerId) {
     const field = form.elements.teamName;
     const error = form.querySelector('[role=alert]');
     const selected = () => form.querySelector('input:checked');
-    let clientId = crypto.randomUUID();
+    // Keep one request id per person, so a retry after a lost response never invites twice.
+    let clientIds = {};
+    let created;
+    const sent = [];
     function sync() {
       if (!submit) return;
       const newTeam = !selected()?.value;
@@ -101,7 +113,7 @@ export async function openTeamInvite(peerId) {
       }
       submit.disabled = newTeam && !field?.value.trim();
       error.textContent = '';
-      clientId = crypto.randomUUID();
+      clientIds = {};
     }
     form.oninput = sync;
     sync();
@@ -109,32 +121,45 @@ export async function openTeamInvite(peerId) {
     form.onsubmit = async event => {
       event.preventDefault();
       if (!submit || submit.disabled) return;
-      const group = selected().value;
-      const name = group ? teams.find(g => g.id === group).name : field.value.trim();
+      let group = selected().value || created;
+      const chosen = teams.find(g => g.id === group);
+      const name = chosen ? chosen.name : field.value.trim();
       for (const el of form.elements) el.disabled = true;
       submit.textContent = 'Đang gửi…';
       try {
-        const snapshot = await postMail({
-          action: 'inviteTeam', peer: peerId, clientId, ...(group ? { group } : { name }),
-        });
-        window.dispatchEvent(new CustomEvent('team-invite-change', { detail: { peerId, snapshot } }));
+        for (const p of peers.filter(p => !chosen || !blocker(chosen, p))) {
+          const clientId = clientIds[p.id] ??= crypto.randomUUID();
+          const snapshot = await postMail({
+            action: 'inviteTeam', peer: p.id, clientId,
+            ...(group ? { group } : { name, ...(contest ? { event: contest.event, eventTitle: contest.title, max: contest.max } : {}) }),
+          });
+          sent.push(p);
+          group ||= created = snapshot.invitations.find(i => i.from === snapshot.me.id && i.to === p.id && i.status === 'pending'
+            && i.event === (contest?.event ?? 'hack'))?.group;
+          window.dispatchEvent(new CustomEvent('team-invite-change', { detail: { peerId: p.id, snapshot } }));
+        }
         if (!dialog.open) return;
         dialog.innerHTML = `<div class="ti-success">
           ${draw('user-round-check')}<h2 role="status">Đã gửi lời mời</h2>
-          <p>${esc(p.name)} sẽ vào nhóm chat của <strong>${esc(name)}</strong> khi đồng ý tham gia.</p>
+          <p>${esc(sent.map(p => p.name).join(', '))} sẽ vào nhóm chat của <strong>${esc(name)}</strong> khi đồng ý tham gia.</p>
+          ${group ? `<a href="${esc(mailURL({ group }))}">Mở nhóm chat</a>` : ''}
           <button class="ti-submit" data-ti-close>Xong</button>
         </div>`;
         dialog.querySelector('button').focus();
       } catch (err) {
+        // Keep those already invited out of the next attempt.
+        peers = peers.filter(p => !sent.includes(p));
         form.querySelector('fieldset').disabled = false;
         for (const radio of form.querySelectorAll('input[type=radio]')) {
           const team = teams.find(g => g.id === radio.value);
           radio.disabled = Boolean(team && reason(team));
         }
         if (field) field.disabled = Boolean(group);
+        // The team already exists after a partial send. Do not let a retry switch to another one.
+        if (created) form.querySelector('fieldset').disabled = true;
         submit.disabled = false;
         submit.innerHTML = draw('send') + ' Gửi lời mời';
-        error.textContent = problem(err);
+        error.textContent = (sent.length ? `Đã mời ${sent.map(p => p.name).join(', ')}. ` : '') + problem(err);
       }
     };
   } catch (error) {

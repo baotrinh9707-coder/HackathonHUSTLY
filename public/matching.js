@@ -160,10 +160,11 @@ export function buildSquadForContest(contest, myProfile, candidates = []) {
   const blueprint = CONTEST_ROLE_BLUEPRINTS[contest.type] ?? CONTEST_ROLE_BLUEPRINTS.Hackathon;
   const neededRoles = blueprint.filter(r => r !== myRole);
 
+  // Someone who can actually reply comes before a sample profile.
   const scored = candidates.map(person => ({
     person,
     fit: scoreCandidateForContest(contest, myProfile, person),
-  })).sort((a, b) => b.fit.score - a.fit.score);
+  })).sort((a, b) => Boolean(a.person.sample) - Boolean(b.person.sample) || b.fit.score - a.fit.score);
 
   const chosen = [];
   const usedIds = new Set();

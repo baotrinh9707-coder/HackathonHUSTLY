@@ -5,8 +5,7 @@ import {contests as siteContests} from './site-data.js';
 import {buildSquadForContest} from './matching.js';
 import {
   getActiveProfile,
-  getQuickRole,
-  inviteTeammate,
+  handleSquadInvite,
   loadPeopleData,
   renderAnalysisHtml,
   renderSquadBuilderSection,
@@ -524,15 +523,18 @@ Object.keys(optionGroups).forEach(k=>actions['filter-'+k]=v=>{state.filterDraft[
       await hydratePoolSquad();
       return;
     }
-    const inviteBtn = event.target.closest('[data-squad-invite]');
+    const inviteBtn = event.target.closest('[data-squad-invite], [data-squad-invite-all]');
     if (inviteBtn) {
       inviteBtn.disabled = true;
       try {
-        poolPeopleCache = await inviteTeammate(inviteBtn.dataset.squadInvite, getQuickRole() || 'tech', inviteBtn.dataset.contestSlug);
-        await hydratePoolSquad();
-      } catch {
-        inviteBtn.disabled = false;
-      }
+        const message = await handleSquadInvite(inviteBtn, poolHackContest, poolPeopleCache);
+        if (message) {
+          await hydratePoolSquad();
+          notify(message);
+        }
+      } catch (error) {
+        notify(error.message);
+      } finally { inviteBtn.disabled = false; }
       return;
     }
     const analyzeBtn = event.target.closest('[data-squad-analyze]');

@@ -240,11 +240,11 @@ function closePopup() {
 function groupManagement(g) {
   if (g.captain !== mail.me.id || g.sample) return '';
   if (!g.event || g.draft) return `<button class="secondary" data-action="edit-group">${draw('pencil')} Chỉnh sửa nhóm</button>`;
-  if (!read(scoped('registrations'), {})[g.event]) return '';
   const event = [...storedEvents(), ...contests].find(item => item.slug === g.event);
   if (event?.status !== 'Open' || !Array.isArray(event.questions) || event.mode === 'Qua liên kết') return '';
   const path = href('/competition/' + (event.id || event.slug) + '/apply');
-  return `<a class="secondary" href="${esc(path)}">${draw('pencil')} Chỉnh sửa đội</a>`;
+  return read(scoped('registrations'), {})[g.event] ? `<a class="secondary" href="${esc(path)}">${draw('pencil')} Chỉnh sửa đội</a>` :
+    `<a class="secondary" href="${esc(path)}">${draw('trophy')} Đăng ký dự thi</a>`;
 }
 
 function memberRow(g, entry) {

@@ -6,8 +6,7 @@ import { contests } from './site-data.js';
 import { buildSquadForContest } from './matching.js';
 import {
   getActiveProfile,
-  getQuickRole,
-  inviteTeammate,
+  handleSquadInvite,
   renderAnalysisHtml,
   renderSquadBuilderSection,
   requestSquadAnalysis,
@@ -321,17 +320,20 @@ document.addEventListener('click', async event => {
     deck();
     return;
   }
-  const inviteBtn = event.target.closest('[data-squad-invite]');
+  const inviteBtn = event.target.closest('[data-squad-invite], [data-squad-invite-all]');
   if (inviteBtn) {
     inviteBtn.disabled = true;
     try {
-      data = await inviteTeammate(inviteBtn.dataset.squadInvite, getQuickRole() || 'tech', inviteBtn.dataset.contestSlug);
-      notice.textContent = 'Đã gửi lời mời ghép đội.';
-      render();
+      const contest = openContests.find(c => c.slug === inviteBtn.dataset.contestSlug);
+      const message = await handleSquadInvite(inviteBtn, contest, data);
+      if (message) {
+        data = await loadPeopleData();
+        notice.textContent = message;
+        render();
+      }
     } catch (error) {
-      inviteBtn.disabled = false;
       notice.textContent = error.message || 'Không thể gửi lời mời.';
-    }
+    } finally { inviteBtn.disabled = false; }
     return;
   }
   const analyzeBtn = event.target.closest('[data-squad-analyze]');

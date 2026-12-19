@@ -103,3 +103,12 @@ test('analyzeSquadWithGemini requires GEMINI_API_KEY and parses structured Gemin
   assert.equal(result.summary, mockJson.summary);
   assert.equal(result.roleFit.length, 1);
 });
+
+test('a real profile is suggested before a sample with the same role', () => {
+  const contest = contests.find(c => c.slug === 'mit-50k');
+  const real = { id: 'real', role: 'design', targetContests: [], cv: quickCvForRole('design', 'Lan') };
+  const samples = samplePeople.map(p => ({ ...p, sample: true }));
+  const squad = buildSquadForContest(contest, { role: 'tech', cv: quickCvForRole('tech') }, [...samples, real]);
+  assert.equal(squad.members.find(m => m.fit.role === 'design').person.id, 'real');
+  assert.ok(squad.members.some(m => m.fit.role === 'business'));
+});

@@ -138,3 +138,41 @@ test('only registered captains extend their contest announcements to accepted te
   apply(a,data);
   assert.equal(receives(b),false);
 });
+
+test('an invitation for a contest creates one team there, with its own size and no Pool listing', () => {
+  const { a, b, c, d, check, apply, respond, send } = setup();
+  const contest = { event:'mit-50k', eventTitle:'MIT $50K', max:3 };
+  const ask = (peer, extra) => apply(a, { action:'inviteTeam', peer:peer.id, name:'Đội Sóng', ...contest, ...extra });
+  const pending = who => check(who).invitations.find(i => i.to === who.id && i.status === 'pending');
+  ask(b, { clientId:'retry' });
+  ask(b, { clientId:'retry' });
+  const i = pending(b);
+  assert.equal(i.eventTitle, 'MIT $50K');
+  const own = check(a).groups.filter(g => g.event === 'mit-50k');
+  assert.equal(own.length, 1);
+  assert.equal(own[0].max, 3);
+  assert.equal(own[0].draft, false);
+  assert.equal(check(c).poolTeams.length, 0);
+  assert.throws(() => ask(c), { status:409 });
+  ask(c, { group:i.group });
+  ask(d, { group:i.group });
+  assert.equal(respond(b, i, 'accept').joinedGroup, i.group);
+  send(b, i.group, 'Chào đội');
+  assert.equal(check(a).groups.find(g => g.id === i.group).messages.at(-1).text, 'Chào đội');
+  respond(c, pending(c), 'accept');
+  assert.equal(check(d).invitations[0].status, 'full');
+  // The contest team and the HACK@HUSTLY team stay separate.
+  ask(d, { event:'hack' });
+  assert.equal(check(a).poolTeams.length, 1);
+  for (const bad of [{ event:'studio' }, { event:'a b' }, { event:'solo', max:1 }, { event:'constructor', eventTitle:'' }]) {
+    assert.throws(() => ask(d, bad), { status:400 });
+  }
+});
+
+test('the host decides the size of teams invited to a hosted contest', () => {
+  const { a, b, apply, check } = setup();
+  apply({ owner:a.other, other:a.owner, admin:true }, { action:'sync', hosted:[{ id:'campus', title:'Campus', max:2 }] });
+  apply(a, { action:'inviteTeam', peer:b.id, name:'Đội', event:'campus', eventTitle:'Giả', max:40 });
+  const team = check(a).groups.find(g => g.event === 'campus');
+  assert.deepEqual([team.max, team.eventTitle], [2, 'Campus']);
+});

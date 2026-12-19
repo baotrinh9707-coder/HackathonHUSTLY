@@ -9,8 +9,8 @@ import { mountProfile } from './profile.js';
 import { buildSquadForContest } from './matching.js';
 import {
   getActiveProfile,
-  getQuickRole,
-  inviteTeammate,
+  handleSquadInvite,
+  followSquadLink,
   loadPeopleData,
   renderAnalysisHtml,
   renderRecommendationStrip,
@@ -360,6 +360,7 @@ async function hydrateSquadWidgets(force = false) {
       eventMount.innerHTML = renderSquadBuilderSection(item, cachedPeople, {
         peopleHref: href('/people', { contest: item.slug }),
       });
+      followSquadLink();
     }
   }
 }
@@ -458,19 +459,19 @@ document.addEventListener('click', async event => {
     return;
   }
 
-  const inviteBtn = event.target.closest('[data-squad-invite]');
+  const inviteBtn = event.target.closest('[data-squad-invite], [data-squad-invite-all]');
   if (inviteBtn) {
-    const personId = inviteBtn.dataset.squadInvite;
-    const slug = inviteBtn.dataset.contestSlug;
+    const item = contests.find(c => c.slug === inviteBtn.dataset.contestSlug);
     inviteBtn.disabled = true;
     try {
-      cachedPeople = await inviteTeammate(personId, getQuickRole() || 'tech', slug);
-      await hydrateSquadWidgets();
-      say('Đã gửi lời mời ghép đội.');
+      const message = await handleSquadInvite(inviteBtn, item, cachedPeople);
+      if (message) {
+        await hydrateSquadWidgets();
+        say(message);
+      }
     } catch (error) {
-      inviteBtn.disabled = false;
       say(error.message || 'Không thể gửi lời mời.');
-    }
+    } finally { inviteBtn.disabled = false; }
     return;
   }
 

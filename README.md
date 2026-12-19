@@ -63,6 +63,8 @@ Máy chủ lưu lịch sử chat, thông báo và trạng thái đã đọc tron
 3. Người nhận vào **Tin nhắn → Lời mời vào team → Đã nhận** để xem thông tin người mời và phản hồi. Chọn **Đồng ý** sẽ thêm họ vào danh sách đội và mở ngay nhóm chat. Đội trưởng có thể thu hồi lời mời đang chờ ở mục **Đã gửi**. Khi đội đủ chỗ, những lời mời còn chờ sẽ hết hiệu lực.
 4. Khi thành viên đã nhận lời, mở **Hoạt động** hoặc **Đội của tôi** để vào lại đội. Với đơn đã nộp trên bản local, danh sách được đồng bộ khi đội trưởng mở lại form chỉnh sửa. Nếu có người vừa nhận lời trong lúc đang chỉnh sửa, hãy tải lại form để tránh ghi đè danh sách mới.
 
+Trong **AI Squad-Builder** (trang cuộc thi, Pool và `/people`), nút **Mời vào đội** mở cùng hộp thoại này và gắn sẵn cuộc thi đang xem. Lời mời đầu tiên tạo đội cùng nhóm chat cho cuộc thi đó, các lời mời sau dùng lại đội cũ. **Mời cả đội hình** gửi cho mọi hồ sơ thật trong đội hình gợi ý. Hồ sơ mẫu chỉ có nút **Quan tâm**. Khi đội trưởng mở form đăng ký, tên đội và các thành viên đã nhận lời được điền sẵn.
+
 Để thử bằng hai tài khoản riêng, giữ `npm start` chạy tại cổng 4173 rồi chạy `npm run demo:team` ở terminal khác trên máy có Chrome. [Kịch bản demo](scripts/demo-team.mjs) mở hai cửa sổ riêng cho Minh Khuê và Khánh An. Lần đầu, kịch bản dùng trang đăng nhập và trình sửa hồ sơ local để tạo hai hồ sơ hư cấu. Các lần sau dùng lại phiên lưu trong `.local-data/demo-captain` và `.local-data/demo-teammate`. Kịch bản không gửi lời mời hoặc tin nhắn. Nếu hai người đã ở cùng đội, có thể mở nhóm hiện tại hoặc thử với một hồ sơ thứ ba.
 
 ### Chat nhóm tự động khi tạo đội

@@ -183,6 +183,10 @@
 }
 
 .squad-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin-top: auto;
   padding-top: 6px;
 }
@@ -258,4 +262,14 @@
   background: var(--surface, #ffffff);
   color: inherit;
   font: inherit;
+}
+
+.squad-sample {
+  width: 100%;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.squad-ai-bar [hidden] {
+  display: none;
 }

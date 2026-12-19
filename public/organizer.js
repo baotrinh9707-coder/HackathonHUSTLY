@@ -20,7 +20,7 @@ export function organizerRole(item) {
 
 export function registrationLink(item) {
   if (item.slug === eventUrl.slice(3)) return `<a class="site-btn primary" href="${href(poolPath)}">Vào Pool</a>`;
-  if (!item.id) return `<a class="site-btn primary" href="${href('/people')}">Tìm đồng đội</a>`;
+  if (!item.id) return `<a class="site-btn primary" href="${href('/people', { contest: item.slug })}#match">Tìm đồng đội</a>`;
   const saved = member && read(scoped('registrations'), {})[item.slug];
   return `${item.status === 'Open' ? `<a class="site-btn primary" href="${href(route(item,'apply'))}">${saved ? lang('Sửa đăng ký','Edit registration') : lang('Đăng ký','Register')}</a>` : ''}
     <a class="site-btn" href="${href(route(item,'pool'))}">Tìm đồng đội</a>`;
@@ -442,7 +442,7 @@ export async function mountApplication(root, item, pool) {
     const organizer = organizerRole(item);
     const host = member && organizer === role;
     panel.innerHTML = `<h2>${lang('Lập đội và đăng ký', 'Team up & apply')}</h2>${saved ? `<p>Đội của bạn · ${esc(saved.team)}</p>` : '<p>Tạo đội để đăng ký hoặc tìm đồng đội theo kỹ năng.</p>'}
-      <div class="site-actions"><a class="site-btn" href="${href('/people')}#match">Ghép CV</a>
+      <div class="site-actions"><a class="site-btn" href="${href('/people', { contest: item.slug })}#match">Ghép CV</a>
       ${saved ? teamChatLink(item.slug) : ''}
       ${item.status === 'Open' ? `<a class="site-btn primary" href="${href(route(item,'apply'))}">${saved ? 'Sửa thành viên' : 'Đăng ký đội'}</a>` : ''}
       <a class="site-btn" href="${detail}">Trang sự kiện</a>
@@ -455,12 +455,16 @@ export async function mountApplication(root, item, pool) {
     panel.innerHTML = `<a class="site-btn" target="_blank" rel="noreferrer" href="${esc(item.external)}">Mở trang đăng ký của ban tổ chức ${draw('external-link')}</a>`;
     return;
   }
-  if (saved) {
+  if (member) {
     // Invitations may have been accepted after this browser last edited the roster.
     panel.textContent = 'Đang cập nhật danh sách thành viên…';
     try {
-      await loadMail();
+      const { me, groups } = await loadMail();
       saved = registration();
+      // A team formed by invitation continues into the application with its roster and chat.
+      const team = !saved && groups.find(g => !g.sample && g.captain === me.id && g.event === item.slug);
+      if (team) saved = { team: team.name, version: team.version,
+        people: team.members.map(m => m.name), peopleIds: team.members.map(m => m.id) };
     } catch (error) {
       panel.innerHTML = `<p role="alert">${esc(error.message)}</p><button class="site-btn" type="button">Thử lại</button>`;
       panel.querySelector('button').onclick = () => mountApplication(root, item, pool);

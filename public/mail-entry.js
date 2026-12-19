@@ -1,5 +1,5 @@
-import { draw, escape as esc, linkify } from './ui.js';
-import { member } from './session.js';
+import { draw, escape as esc, linkify, read } from './ui.js';
+import { member, scoped } from './session.js';
 import { loadBadge, loadMail, localPeer, mailURL, postMail } from './mail-api.js';
 import { openTeamInvite } from './invitations.js';
 
@@ -55,13 +55,16 @@ export function joinedTeams(pool = false) {
 function updateJoinedTeams(snapshot) {
   const section = document.querySelector('.joined-teams');
   if (!section) return;
-  const teams = snapshot.groups.filter(g => !g.sample && g.event && (g.draft || g.captain !== snapshot.me.id)
+  // A registered captain already sees the team on the contest card below.
+  const registered = read(scoped('registrations'), {});
+  const pending = g => g.draft || (g.captain === snapshot.me.id && !registered[g.event]);
+  const teams = snapshot.groups.filter(g => !g.sample && g.event && (pending(g) || g.captain !== snapshot.me.id)
     && (!section.hasAttribute('data-hack') || g.event === 'hack'));
   section.hidden = !teams.length;
   const list = section.querySelector('div');
   const html = teams.map(g => `<a class="team-chat-link" href="${esc(mailURL({ group:g.id }))}">
     ${draw('users-round')}<span>${esc(g.name)}
-      <small>${esc(g.eventTitle)} · ${g.members.length}/${g.max}${g.draft ? t(' · Chưa đăng ký', ' · Not registered') : ''}</small></span>
+      <small>${esc(g.eventTitle)} · ${g.members.length}/${g.max}${pending(g) ? t(' · Chưa đăng ký', ' · Not registered') : ''}</small></span>
     <strong>${draw('messages-square')} ${t('Chat nhóm', 'Team chat')}</strong></a>`).join('');
   if (list.innerHTML !== html) list.innerHTML = html;
 }
@@ -156,7 +159,7 @@ function accept(snapshot) {
 
 let polling = false;
 let busy = false;
-const needsMail = () => document.querySelector('.official-feed, .joined-teams, [data-pool-live]');
+const needsMail = () => document.querySelector('.official-feed, .joined-teams, [data-pool-live], .squad-builder');
 async function refresh() {
   if (busy || document.hidden) return;
   busy = true;

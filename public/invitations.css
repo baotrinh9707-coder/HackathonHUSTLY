@@ -39,7 +39,7 @@
 .ti-avatar {display:grid; place-items:center; width:46px; height:46px; overflow:hidden; border-radius:50%; background:var(--avatar-color); color:#221f36; font-weight:700; flex:none}
 .ti-avatar img {width:100%; height:100%; object-fit:cover}
 .ti-modal small {display:block; margin-top:3px; color:var(--ti-dim); font-weight:450; font-size:12px}
-.ti-content fieldset {display:grid; gap:8px; padding:0; margin:0; min-width:0; border:0}
+.ti-content fieldset {display:grid; gap:8px; padding:0; margin:0; min-width:0; border:0; background:none; border-radius:0}
 .ti-content legend {font:650 14px/1.4 var(--body); padding:0 0 10px}
 .ti-content label.ti-option {
   display:flex; align-items:flex-start; gap:12px; padding:13px; border-radius:13px;
